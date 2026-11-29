@@ -15,7 +15,7 @@ from app.models.user import User
 from app.models.notification import Notification
 from app.models.identity_verification import VerificationStatus
 from app.schemas.booking import BookingOut, BookingCreate, BookingStatusUpdate, ProductSimple, UserSimple
-from app.auth.dependencies import get_current_user_optional
+from app.auth.dependencies import get_current_user, get_current_user_optional
 from app.core.config import settings
 from app.core.exceptions import IdentityVerificationRequiredException
 from app.services.identity_verification.policy import IdentityVerificationPolicyService
@@ -406,6 +406,65 @@ async def update_booking_status(
         "id": str(booking_id),
         "status": booking.status,
         "bargain_status": booking.bargain_status,
+    }
+
+
+class BookingGpsTogglePayload(BaseModel):
+    enabled: bool
+
+
+@router.put("/{booking_id}/gps")
+async def toggle_booking_gps(
+    booking_id: UUID,
+    payload: BookingGpsTogglePayload,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Enable or disable simulated GPS tracking on an existing booking."""
+    stmt = (
+        select(Booking)
+        .options(
+            selectinload(Booking.product).selectinload(Product.images),
+            selectinload(Booking.renter),
+        )
+        .where(Booking.id == booking_id)
+    )
+    booking = (await db.execute(stmt)).scalars().first()
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+
+    is_admin = current_user.primary_role == "admin" or "admin" in (current_user.role_names or [])
+    if booking.owner_id != current_user.id and not is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the item owner or platform admin can modify GPS tracking.",
+        )
+
+    rates = await get_platform_fee_rates(db)
+    fee_rate = rates.get("gps_tracking_fee_rate", 7.0)
+
+    booking.gps_tracking_enabled = payload.enabled
+    if payload.enabled:
+        booking.gps_fee_rate = fee_rate
+        subtotal = float(booking.subtotal or booking.total_amount or 0.0)
+        booking.gps_fee_amount = round(subtotal * (fee_rate / 100.0), 2)
+
+        # If booking is already approved or active, start GPS tracking session immediately
+        if (booking.status or "").lower() in ["approved", "accepted", "active", "confirmed"]:
+            await ensure_session_for_booking(db=db, booking=booking, auto_start=True)
+    else:
+        booking.gps_fee_rate = 0.0
+        booking.gps_fee_amount = 0.0
+        await complete_session_for_booking(db=db, booking_id=booking.id)
+
+    await db.commit()
+
+    return {
+        "message": f"GPS tracking {'enabled' if payload.enabled else 'disabled'} successfully",
+        "booking_id": str(booking.id),
+        "gps_tracking_enabled": booking.gps_tracking_enabled,
+        "gps_fee_rate": float(booking.gps_fee_rate),
+        "gps_fee_amount": float(booking.gps_fee_amount),
     }
 
 
