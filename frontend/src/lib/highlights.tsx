@@ -329,3 +329,111 @@ export function getCategoryFeatures(
   const catKey = resolveCategoryKey(categorySlug, categoryName, title);
   return CATEGORY_HIGHLIGHT_PRESETS[catKey] || CATEGORY_HIGHLIGHT_PRESETS.general;
 }
+
+/**
+ * Return a category-appropriate default customer request message
+ * when a customer hasn't provided a specific note.
+ */
+export function getCategoryBookingMessage(
+  categorySlug?: string,
+  categoryName?: string,
+  title?: string
+): string {
+  const catKey = resolveCategoryKey(categorySlug, categoryName, title);
+
+  switch (catKey) {
+    case "fashion":
+      return "Hi, I would love to rent this outfit for an upcoming wedding / event. Please let me know if it's available for these dates and ready for pickup.";
+    case "cameras":
+      return "Hi, I need this camera equipment for an upcoming photo/video shoot. Please let me know if it's available on these dates with all listed accessories.";
+    case "electronics":
+      return "Hi, I need this device for an upcoming work project / gaming session. Please let me know if it's available on these dates in good working condition.";
+    case "apartments":
+      return "Hi, looking to book this space for a comfortable stay during these dates. Please confirm availability and check-in details.";
+    case "sports":
+      return "Hi, I'd like to rent this gear for an upcoming match / outdoor activity. Please let me know if it's available on these dates.";
+    case "furniture":
+      return "Hi, I'm interested in renting this furniture for my home / office setup. Please let me know if it's available on these dates.";
+    case "books":
+      return "Hi, I need this study material / book for exam preparation. Please confirm if it's available on these dates.";
+    case "vehicles":
+      return "Hi, I need this vehicle for a personal / business trip. Please let me know if it's available on these dates.";
+    default:
+      return "Hi, I am interested in renting this item. Please let me know if it is available on these dates.";
+  }
+}
+
+/**
+ * Return a category-tailored placeholder for the customer note textarea during booking.
+ */
+export function getCategoryBookingPlaceholder(
+  categorySlug?: string,
+  categoryName?: string,
+  title?: string
+): string {
+  const catKey = resolveCategoryKey(categorySlug, categoryName, title);
+
+  switch (catKey) {
+    case "fashion":
+      return "e.g. Wedding/event date, preferred fitting time, or size details...";
+    case "cameras":
+      return "e.g. Photo/video project details, specific lens preference, or pickup time...";
+    case "electronics":
+      return "e.g. Work/project needs, software requirements, or pickup timing...";
+    case "apartments":
+      return "e.g. Number of guests, expected check-in time, or special requests...";
+    case "sports":
+      return "e.g. Match/tournament date, pickup schedule, or gear sizing...";
+    case "furniture":
+      return "e.g. Delivery location details, setup preferences, or timing...";
+    case "books":
+      return "e.g. Exam/study dates, edition requirements, or pickup timing...";
+    case "vehicles":
+      return "e.g. Destination, pickup timing, or special trip requests...";
+    default:
+      return "Add an optional message or special instructions for the owner...";
+  }
+}
+
+/**
+ * Extract or generate a realistic, category-accurate customer message for owner booking review.
+ */
+export function getCustomerMessage(booking: any): string {
+  if (!booking) return "";
+
+  // 1. If bargain_notes exists and contains customer pitch
+  if (booking.bargain_notes && typeof booking.bargain_notes === "string" && booking.bargain_notes.trim()) {
+    const cleanBargain = booking.bargain_notes.split("|")[0].trim();
+    if (cleanBargain && !cleanBargain.startsWith("(") && !cleanBargain.toLowerCase().startsWith("coupon")) {
+      return cleanBargain;
+    }
+  }
+
+  // 2. If booking.notes exists and is a genuine customer note (not system coupon or escrow log)
+  if (booking.notes && typeof booking.notes === "string" && booking.notes.trim()) {
+    // If notes has "|", extract customer message part
+    const parts = booking.notes.split("|").map((p: string) => p.trim());
+    const candidate = parts.find((p: string) => {
+      const lower = p.toLowerCase();
+      return (
+        !lower.startsWith("coupon ") &&
+        !lower.startsWith("paid via escrow") &&
+        !lower.startsWith("rhbc-") &&
+        !lower.startsWith("#rhbc-") &&
+        !lower.includes("admin initiated refund") &&
+        !lower.includes("cancelled by customer")
+      );
+    });
+
+    if (candidate && candidate.length > 0) {
+      return candidate;
+    }
+  }
+
+  // 3. Fallback to category-appropriate customer request message
+  const catSlug = booking.product?.category?.slug || booking.product?.category_slug;
+  const catName = booking.product?.category?.name || booking.product?.category;
+  const title = booking.product?.title || "";
+
+  return getCategoryBookingMessage(catSlug, catName, title);
+}

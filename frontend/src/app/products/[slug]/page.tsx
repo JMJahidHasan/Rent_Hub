@@ -20,7 +20,7 @@ import { useRecentlyViewedStore } from "@/store/recentlyViewedStore";
 import { useAuthStore } from "@/features/auth/authStore";
 import { useFlyToCart } from "@/context/FlyToCartContext";
 import { useWishlistStore } from "@/store/wishlistStore";
-import { getDynamicHighlights, getCategoryFeatures } from "@/lib/highlights";
+import { getDynamicHighlights, getCategoryFeatures, getCategoryBookingPlaceholder } from "@/lib/highlights";
 
 const TABS = ["Overview", "Features", "Specifications", "Reviews", "Location"];
 type DurationMode = "Daily" | "Weekly" | "Monthly";
@@ -348,6 +348,7 @@ export default function ProductDetailsPage() {
   const [fullscreenModal, setFullscreenModal] = useState(false);
   const { triggerFlyToCart } = useFlyToCart();
   const [justAddedToCart, setJustAddedToCart] = useState(false);
+  const [bookingNote, setBookingNote] = useState("");
 
   // ── Coupon Code State & Handlers ──────────────────────────────────────────
   const [couponCode, setCouponCode] = useState("");
@@ -442,12 +443,17 @@ export default function ProductDetailsPage() {
     setBookingError(null);
     setChatWarning(false);
     try {
+      const combinedNotes = [
+        bookingNote.trim() || undefined,
+        appliedCoupon ? `Coupon ${appliedCoupon.code} applied (Discount: ৳${discountAmount})` : undefined,
+      ].filter(Boolean).join(" | ");
+
       await apiClient.post("/bookings", {
         product_id: product.id,
         start_date: pickupDate,
         end_date: returnDate,
         delivery_option: deliveryMode,
-        notes: appliedCoupon ? `Coupon ${appliedCoupon.code} applied (Discount: ৳${discountAmount})` : undefined,
+        notes: combinedNotes || undefined,
       });
       setBookingSuccess(true);
       setTimeout(() => router.push("/bookings"), 3500);
@@ -2048,8 +2054,24 @@ function getFallbackProduct(slug: string) {
                       </div>
                     </motion.div>
                   ) : (
-                    <div className="space-y-2">
-                      <MagneticButton
+                    <div className="space-y-3">
+                      {/* Optional Note to Owner */}
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold text-slate-700 flex items-center justify-between">
+                          <span>Note to Owner (Optional)</span>
+                          <span className="text-[10px] text-slate-400 font-normal">Custom request</span>
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={bookingNote}
+                          onChange={(e) => setBookingNote(e.target.value)}
+                          placeholder={getCategoryBookingPlaceholder(product.category?.slug, product.category?.name, product.title)}
+                          className="w-full text-xs border border-slate-200 rounded-xl p-2.5 outline-none focus:border-indigo-500 bg-white font-medium resize-none transition-colors"
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <MagneticButton
                         onClick={handleBookNow}
                         disabled={bookingLoading}
                         className="w-full py-3.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 active:scale-95 text-white font-extrabold rounded-xl text-sm shadow-lg shadow-indigo-200/60 transition-all flex items-center justify-center gap-2"
@@ -2107,6 +2129,7 @@ function getFallbackProduct(slug: string) {
                         )}
                       </MagneticButton>
                     </div>
+                  </div>
                   )}
 
                   {/* ── Rental Price Bargain / Offer Option ── */}
