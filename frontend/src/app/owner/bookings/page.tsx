@@ -7,11 +7,12 @@ import {
   Calendar, MapPin, Clock, Star, CheckCircle2, XCircle, RefreshCw,
   Check, X, ChevronDown, Phone, Mail, User, MessageCircle, MoreVertical,
   CarFront, Camera, Monitor, Building, Trophy, Package, ChevronRight, Tag,
-  Satellite,
+  Satellite, Shirt,
 } from "lucide-react";
 import Link from "next/link";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
+import { getCustomerMessage } from "@/lib/highlights";
 
 dayjs.extend(relativeTime);
 
@@ -24,6 +25,9 @@ function getCategoryIcon(catName: string = "") {
   if (lower.includes("electronic") || lower.includes("laptop")) return <Monitor size={14} className="text-indigo-600" />;
   if (lower.includes("apartment") || lower.includes("flat")) return <Building size={14} className="text-indigo-600" />;
   if (lower.includes("sport")) return <Trophy size={14} className="text-indigo-600" />;
+  if (lower.includes("fash") || lower.includes("cloth") || lower.includes("wear") || lower.includes("dress") || lower.includes("lehenga")) {
+    return <Shirt size={14} className="text-indigo-600" />;
+  }
   return <Package size={14} className="text-indigo-600" />;
 }
 
@@ -249,7 +253,7 @@ function BookingRequestsPageContent() {
                           </p>
 
                           {/* Bargain Offer Summary Pill */}
-                          {b.is_bargain && (
+                          {b.is_bargain ? (
                             <div className="mt-1 p-2 rounded-xl bg-amber-50/70 border border-amber-200/80 text-[11px] space-y-0.5">
                               <div className="flex items-center gap-2">
                                 <span className="font-bold text-amber-900">
@@ -267,6 +271,10 @@ function BookingRequestsPageContent() {
                                 </p>
                               )}
                             </div>
+                          ) : (
+                            <p className="italic text-slate-500 text-[10px] line-clamp-1 pt-0.5">
+                              "{getCustomerMessage(b)}"
+                            </p>
                           )}
 
                           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 pt-1">
@@ -487,11 +495,11 @@ function BookingRequestsPageContent() {
                 <div className="space-y-1.5 text-xs text-slate-600 pt-1">
                   <div className="flex items-center gap-2">
                     <Phone size={13} className="text-slate-400" />
-                    <span>+880 1XXX-XXXXXX</span>
+                    <span>{selectedBooking.renter?.phone_number || "+880 17XX-XXXXXX"}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Mail size={13} className="text-slate-400" />
-                    <span>fahimahmed@email.com</span>
+                    <span>{selectedBooking.renter?.email || "customer@email.com"}</span>
                   </div>
                 </div>
 
@@ -504,7 +512,7 @@ function BookingRequestsPageContent() {
               <div className="space-y-2 pt-2 border-t border-slate-100">
                 <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Message from Customer</h4>
                 <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs text-slate-600 italic relative">
-                  "{selectedBooking.notes || "Hi, I need this item for a trip. Please let me know if it's available on these dates."}"
+                  "{getCustomerMessage(selectedBooking)}"
                   <div className="text-[9px] text-slate-400 not-italic mt-1.5 text-right font-medium">
                     {dayjs(selectedBooking.created_at || new Date()).fromNow()}
                   </div>
