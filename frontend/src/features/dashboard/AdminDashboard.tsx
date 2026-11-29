@@ -106,14 +106,16 @@ export function AdminDashboard() {
           <button className="flex items-center gap-2 bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 px-3.5 py-2 rounded-xl text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-xs w-fit">
             <CalendarDays size={14} className="text-slate-400" />
             <span>
-              {dayjs().format("MMM D, YYYY")} – {dayjs().add(getRangeDays(), "day").format("MMM D, YYYY")}
+              {timeRange === "ALL"
+                ? "All Time (Complete History)"
+                : `${dayjs().subtract(getRangeDays(), "day").format("MMM D, YYYY")} – ${dayjs().format("MMM D, YYYY")}`}
             </span>
             <ChevronDown size={13} className="text-slate-400 ml-0.5" />
           </button>
 
           {/* Quick Date Range Pills */}
           <div className="flex items-center bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 p-1 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 shadow-xs">
-            {["7D", "30D", "3M", "1Y"].map((r) => (
+            {["7D", "30D", "3M", "1Y", "ALL"].map((r) => (
               <button
                 key={r}
                 onClick={() => setTimeRange(r)}

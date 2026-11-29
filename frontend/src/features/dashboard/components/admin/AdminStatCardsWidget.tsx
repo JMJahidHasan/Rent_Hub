@@ -24,6 +24,10 @@ interface AdminStats {
   bookings_change?: string;
   customers_change?: string;
   owners_change?: string;
+  period_revenue?: number;
+  period_bookings?: number;
+  all_time_revenue?: number;
+  all_time_bookings?: number;
 }
 
 interface AdminStatCardsProps {
@@ -49,6 +53,8 @@ export function AdminStatCardsWidget({ stats, timeRange = "7D" }: AdminStatCards
         return "previous 3 months";
       case "1Y":
         return "previous 1 year";
+      case "ALL":
+        return "all time";
       default:
         return "previous period";
     }
@@ -61,9 +67,10 @@ export function AdminStatCardsWidget({ stats, timeRange = "7D" }: AdminStatCards
       id: "revenue",
       title: "Total Revenue",
       value: `৳ ${Math.round(revenue).toLocaleString()}`,
+      subtitle: timeRange !== "ALL" && stats.all_time_revenue !== undefined ? `৳ ${Math.round(stats.all_time_revenue).toLocaleString()} all-time` : null,
       trend: stats.revenue_change || "+0.0%",
       isPositive: !stats.revenue_change || !stats.revenue_change.startsWith("-"),
-      tooltip: "Gross revenue collected across all completed and confirmed bookings.",
+      tooltip: timeRange === "ALL" ? "All-time gross revenue collected across confirmed/completed rentals." : `Gross revenue in selected period (${timeRange}).`,
       // Styling matching reference Card 1 (Mint / Emerald)
       cardBg: "bg-[#F2FBF6] dark:bg-[#0c1f17]",
       cardBorder: "border-[#C7F0D8] dark:border-emerald-900/60",
@@ -80,9 +87,10 @@ export function AdminStatCardsWidget({ stats, timeRange = "7D" }: AdminStatCards
       id: "bookings",
       title: "Total Bookings",
       value: bookings.toLocaleString(),
+      subtitle: timeRange !== "ALL" && stats.all_time_bookings !== undefined ? `${stats.all_time_bookings.toLocaleString()} all-time` : null,
       trend: stats.bookings_change || "+0.0%",
       isPositive: !stats.bookings_change || !stats.bookings_change.startsWith("-"),
-      tooltip: "Total rental bookings initiated and confirmed through the platform.",
+      tooltip: timeRange === "ALL" ? "Total rental bookings initiated all-time." : `Rental bookings in selected period (${timeRange}).`,
       // Styling matching reference Card 2 (Sky / Blue)
       cardBg: "bg-[#F2F7FF] dark:bg-[#0c172a]",
       cardBorder: "border-[#CCE2FE] dark:border-blue-900/60",
@@ -98,6 +106,7 @@ export function AdminStatCardsWidget({ stats, timeRange = "7D" }: AdminStatCards
       id: "customers",
       title: "Total Customers",
       value: customers.toLocaleString(),
+      subtitle: null,
       trend: stats.customers_change || "+0.0%",
       isPositive: !stats.customers_change || !stats.customers_change.startsWith("-"),
       tooltip: "Registered customers actively browsing and renting products.",
@@ -116,6 +125,7 @@ export function AdminStatCardsWidget({ stats, timeRange = "7D" }: AdminStatCards
       id: "owners",
       title: "Total Owners",
       value: owners.toLocaleString(),
+      subtitle: null,
       trend: stats.owners_change || "+0.0%",
       isPositive: !stats.owners_change || !stats.owners_change.startsWith("-"),
       tooltip: "Verified equipment and item owners listing assets on RentHub.",
@@ -183,6 +193,12 @@ export function AdminStatCardsWidget({ stats, timeRange = "7D" }: AdminStatCards
                 <h3 className="text-2xl sm:text-[27px] font-black text-slate-900 dark:text-white tracking-tight mt-1 truncate leading-tight">
                   {card.value}
                 </h3>
+
+                {card.subtitle && (
+                  <span className="text-[11px] text-slate-400 dark:text-slate-500 font-medium block mt-0.5">
+                    {card.subtitle}
+                  </span>
+                )}
 
                 {/* Trend Badge & Period */}
                 <div className="flex items-center gap-1 mt-1.5 text-xs">

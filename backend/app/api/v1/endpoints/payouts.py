@@ -13,6 +13,7 @@ from app.models.payout import Payout
 from app.models.user import User
 from app.models.booking import Booking
 from app.auth.dependencies import get_current_user_optional
+from app.services.fees import aggregate_owner_bookings_financials, get_platform_fee_rates
 
 router = APIRouter()
 
@@ -60,16 +61,36 @@ async def get_payouts_overview(
     failed_sum = float(await db.scalar(select(func.sum(Payout.net_amount)).where(*failed_conditions)) or 0)
     failed_count = await db.scalar(select(func.count(Payout.id)).where(*failed_conditions)) or 0
 
-    # 5. Real Owner earnings & available settlement calculation
+    # 5. Real Owner earnings & available settlement calculation (includes base + 7% GPS surcharge)
+    rates = await get_platform_fee_rates(db)
+    base_comm_rate = rates["platform_commission_rate"]
+    gps_surcharge_rate = rates["gps_tracking_fee_rate"]
+
     owner_earnings = 0.0
+    gps_tracking_fees = 0.0
+    effective_comm_rate = base_comm_rate
     if owner_id:
-        booking_subtotal = await db.scalar(
-            select(func.sum(Booking.subtotal)).where(
-                Booking.owner_id == owner_id,
-                Booking.status.in_(["confirmed", "completed", "approved", "active"])
+        booking_rows = (
+            await db.execute(
+                select(Booking.subtotal, Booking.gps_fee_rate, Booking.gps_fee_amount).where(
+                    Booking.owner_id == owner_id,
+                    Booking.status.in_(["confirmed", "completed", "approved", "active"])
+                )
             )
-        ) or 0.0
-        owner_earnings = round(float(booking_subtotal) * 0.9, 2)
+        ).all()
+        fin = aggregate_owner_bookings_financials(booking_rows, base_commission_rate=base_comm_rate)
+        owner_earnings = fin["net_earnings"]
+        gps_tracking_fees = fin["gps_fees"]
+        effective_comm_rate = fin["effective_commission_rate"]
+    else:
+        gps_tracking_fees = float(
+            await db.scalar(
+                select(func.sum(Booking.gps_fee_amount)).where(
+                    Booking.status.in_(["confirmed", "completed", "approved", "active"]),
+                    Booking.gps_tracking_enabled == True,  # noqa: E712
+                )
+            ) or 0.0
+        )
 
     available_settlement = max(0.0, round(owner_earnings - paid_sum - pending_sum, 2)) if owner_id else pending_sum
 
@@ -120,8 +141,11 @@ async def get_payouts_overview(
             "paid_count": paid_count,
             "paid_change": paid_change,
             "platform_commission": comm_sum,
+            "gps_tracking_fees": round(gps_tracking_fees, 2),
             "total_gross_volume": total_gross,
-            "commission_rate": "10.0%",
+            "commission_rate": f"{effective_comm_rate:.1f}%" if owner_id else f"{base_comm_rate:.1f}%",
+            "base_commission_rate": f"{base_comm_rate:.1f}%",
+            "gps_fee_rate": f"+{gps_surcharge_rate:.1f}%",
             "commission_change": paid_change,
             "failed_payouts": failed_sum,
             "failed_count": failed_count,
@@ -250,12 +274,24 @@ async def request_payout(
     if not target_owner_id:
         raise HTTPException(status_code=400, detail="Unable to identify owner account for payout request")
 
-    # Fetch owner details
+    # Fetch owner details & compute weighted commission rate (base 10% + 7% GPS fee on tracked bookings)
     owner = await db.get(User, target_owner_id)
+    rates = await get_platform_fee_rates(db)
+    base_comm_rate = rates["platform_commission_rate"]
+
+    booking_rows = (
+        await db.execute(
+            select(Booking.subtotal, Booking.gps_fee_rate, Booking.gps_fee_amount).where(
+                Booking.owner_id == target_owner_id,
+                Booking.status.in_(["confirmed", "completed", "approved", "active"]),
+            )
+        )
+    ).all()
+    fin = aggregate_owner_bookings_financials(booking_rows, base_commission_rate=base_comm_rate)
 
     gross = float(payload.amount)
-    comm_rate = 10.0
-    comm_amt = round(gross * 0.10, 2)
+    comm_rate = fin["effective_commission_rate"] if booking_rows else base_comm_rate
+    comm_amt = round(gross * (comm_rate / 100.0), 2)
     net_amt = round(gross - comm_amt, 2)
 
     now = datetime.now(timezone.utc)

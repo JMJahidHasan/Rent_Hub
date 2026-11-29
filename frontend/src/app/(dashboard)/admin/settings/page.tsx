@@ -19,6 +19,7 @@ import {
   Phone,
   Mail,
   RefreshCw,
+  Satellite,
 } from "lucide-react";
 import apiClient from "@/lib/axios";
 
@@ -26,7 +27,7 @@ export default function AdminSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"general" | "financials" | "security" | "maintenance">("financials");
+  const [activeTab, setActiveTab] = useState<"general" | "financials" | "security" | "maintenance" | "gps">("financials");
 
   // Form State
   const [marketplaceName, setMarketplaceName] = useState("RentHub Bangladesh");
@@ -43,6 +44,11 @@ export default function AdminSettingsPage() {
   const [twoFactorAuth, setTwoFactorAuth] = useState(false);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [maintenanceNotice, setMaintenanceNotice] = useState("Platform is undergoing scheduled database maintenance. We will be back online shortly.");
+
+  // GPS Settings
+  const [gpsEnabledGlobally, setGpsEnabledGlobally] = useState(true);
+  const [gpsFeeRate, setGpsFeeRate] = useState(7.0);
+  const [gpsDefaultGeofenceRadius, setGpsDefaultGeofenceRadius] = useState(10);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -69,6 +75,9 @@ export default function AdminSettingsPage() {
         setTwoFactorAuth(s.two_factor_auth_required ?? false);
         setMaintenanceMode(s.maintenance_mode ?? false);
         setMaintenanceNotice(s.maintenance_notice || "");
+        setGpsEnabledGlobally(s.gps_tracking_enabled_globally ?? true);
+        setGpsFeeRate(s.gps_tracking_fee_rate ?? 7.0);
+        setGpsDefaultGeofenceRadius(s.gps_default_geofence_radius_km ?? 10);
       }
     } catch (err) {
       console.error("Failed to load settings:", err);
@@ -100,6 +109,9 @@ export default function AdminSettingsPage() {
         two_factor_auth_required: twoFactorAuth,
         maintenance_mode: maintenanceMode,
         maintenance_notice: maintenanceNotice,
+        gps_tracking_enabled_globally: gpsEnabledGlobally,
+        gps_tracking_fee_rate: Number(gpsFeeRate),
+        gps_default_geofence_radius_km: Number(gpsDefaultGeofenceRadius),
       });
       showToast(res.data.message || "System configurations saved successfully!");
     } catch (err: any) {
@@ -150,6 +162,7 @@ export default function AdminSettingsPage() {
           { key: "general", label: "General & Branding", icon: Building },
           { key: "security", label: "Trust & NID Verification", icon: ShieldCheck },
           { key: "maintenance", label: "Maintenance & Platform Mode", icon: Sliders },
+          { key: "gps", label: "GPS Tracking", icon: Satellite },
         ].map((tab) => {
           const Icon = tab.icon;
           return (
@@ -382,6 +395,93 @@ export default function AdminSettingsPage() {
                 onChange={(e) => setMaintenanceNotice(e.target.value)}
                 className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800"
               />
+            </div>
+          </div>
+        )}
+
+        {/* Tab 5: GPS Tracking */}
+        {activeTab === "gps" && (
+          <div className="space-y-5 animate-in fade-in duration-150 text-xs">
+            <div>
+              <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                <Satellite size={16} className="text-violet-600" />
+                GPS Tracking System Configuration
+              </h3>
+              <p className="text-slate-500 mt-0.5">
+                Control simulated GPS tracking availability and the platform surcharge applied to GPS-enabled listings
+              </p>
+            </div>
+
+            {/* Global Toggle */}
+            <div className="p-4 bg-violet-50/60 rounded-2xl border border-violet-200 flex items-center justify-between gap-4">
+              <div>
+                <h4 className="font-bold text-violet-900">Enable GPS Tracking Platform-Wide</h4>
+                <p className="text-violet-700 text-[11px] mt-0.5">
+                  When disabled, owners cannot opt listings into GPS tracking even if they have it enabled.
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={gpsEnabledGlobally}
+                onChange={(e) => setGpsEnabledGlobally(e.target.checked)}
+                className="w-5 h-5 text-violet-600 rounded accent-violet-600"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {/* GPS Fee Rate */}
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                <label className="font-bold text-slate-900 block">GPS System Fee Rate (%)</label>
+                <p className="text-slate-500 text-[11px]">
+                  Extra commission charged to owners who enable GPS tracking (on top of base commission)
+                </p>
+                <div className="relative">
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    max={25}
+                    value={gpsFeeRate}
+                    onChange={(e) => setGpsFeeRate(parseFloat(e.target.value))}
+                    className="w-full p-2.5 bg-white border border-slate-200 rounded-xl font-black text-slate-900 text-sm focus:outline-none"
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 font-bold text-slate-400">%</span>
+                </div>
+                <p className="text-[10px] text-violet-700 font-semibold">
+                  Total owner commission with GPS: {(10 + gpsFeeRate).toFixed(1)}%
+                </p>
+              </div>
+
+              {/* Default Geofence Radius */}
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                <label className="font-bold text-slate-900 block">Default Geofence Radius (km)</label>
+                <p className="text-slate-500 text-[11px]">
+                  Pre-filled radius for owners when enabling GPS on a new listing
+                </p>
+                <div className="relative">
+                  <input
+                    type="number"
+                    step={5}
+                    min={5}
+                    max={100}
+                    value={gpsDefaultGeofenceRadius}
+                    onChange={(e) => setGpsDefaultGeofenceRadius(parseInt(e.target.value))}
+                    className="w-full p-2.5 bg-white border border-slate-200 rounded-xl font-black text-slate-900 text-sm focus:outline-none"
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 font-bold text-slate-400">km</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Simulation info */}
+            <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 flex items-start gap-2.5">
+              <Radio size={14} className="text-violet-500 shrink-0 mt-0.5" />
+              <p className="text-[11px] text-slate-600">
+                <span className="font-bold">Simulation mode:</span> GPS coordinates are algorithmically simulated along Bangladesh city waypoints.
+                The webhook endpoint{" "}
+                <code className="bg-slate-200 px-1 py-0.5 rounded text-[10px]">POST /api/v1/gps/webhook/&#123;tracker_id&#125;</code>{" "}
+                is hardware-ready for real GPS device integration.
+              </p>
             </div>
           </div>
         )}

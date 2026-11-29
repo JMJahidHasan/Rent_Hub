@@ -36,6 +36,7 @@ from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.request_id import RequestIDMiddleware
 from app.websocket.manager import ws_manager
 from app.services.keep_alive import start_keep_alive, stop_keep_alive
+from app.services.gps_simulator import start_gps_simulator, stop_gps_simulator
 
 # Configure structured logging before anything else
 configure_logging()
@@ -68,14 +69,30 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # Ensure database schema is up-to-date (auto-creates any new models/tables safely)
     try:
+        from sqlalchemy import text
         from app.database.session import engine
         from app.database.base import Base
         import app.models  # ensure all models are registered
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            if conn.dialect.name == "postgresql":
+                for ddl in (
+                    "ALTER TABLE products ADD COLUMN IF NOT EXISTS gps_tracking_enabled BOOLEAN NOT NULL DEFAULT false",
+                    "ALTER TABLE products ADD COLUMN IF NOT EXISTS gps_tracker_id VARCHAR(64)",
+                    "ALTER TABLE products ADD COLUMN IF NOT EXISTS gps_home_lat NUMERIC(9, 6)",
+                    "ALTER TABLE products ADD COLUMN IF NOT EXISTS gps_home_lng NUMERIC(9, 6)",
+                    "ALTER TABLE products ADD COLUMN IF NOT EXISTS gps_geofence_radius_km NUMERIC(6, 2) NOT NULL DEFAULT 25.0",
+                    "ALTER TABLE bookings ADD COLUMN IF NOT EXISTS gps_tracking_enabled BOOLEAN NOT NULL DEFAULT false",
+                    "ALTER TABLE bookings ADD COLUMN IF NOT EXISTS gps_fee_rate NUMERIC(5, 2) NOT NULL DEFAULT 0.0",
+                    "ALTER TABLE bookings ADD COLUMN IF NOT EXISTS gps_fee_amount NUMERIC(10, 2) NOT NULL DEFAULT 0.0",
+                ):
+                    await conn.execute(text(ddl))
         logger.info("database_schema_synced")
     except Exception as exc:
         logger.warning("database_schema_sync_warning", error=str(exc))
+
+    # Start background GPS simulation worker (after schema sync)
+    start_gps_simulator()
 
     logger.info("renthub_ready", port=settings.APP_PORT)
 
@@ -83,6 +100,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # ── Shutdown ───────────────────────────────────────────────────────────
     logger.info("renthub_shutting_down")
+    await stop_gps_simulator()
     await stop_keep_alive()
     await ws_manager.shutdown()
     await dispose_db()
@@ -135,7 +153,7 @@ def create_application() -> FastAPI:
 
     # ── Routers ───────────────────────────────────────────────────────────
     from app.api.v1.endpoints import cms, products, bookings, analytics, upload, payments, websockets, messages, notifications, reviews, payouts, lister_applications
-    from app.api.v1.endpoints import identity_verification, admin_identity_verification, offer_studio
+    from app.api.v1.endpoints import identity_verification, admin_identity_verification, offer_studio, gps
 
     _app.include_router(health.router, prefix=API_V1_PREFIX)
     _app.include_router(auth.router, prefix=API_V1_PREFIX)
@@ -158,6 +176,8 @@ def create_application() -> FastAPI:
     _app.include_router(identity_verification.router, prefix=f"{API_V1_PREFIX}/identity-verification")
     # Identity Verification — admin management
     _app.include_router(admin_identity_verification.router, prefix=f"{API_V1_PREFIX}/admin/identity-verifications")
+    # GPS Tracking & Simulation
+    _app.include_router(gps.router, prefix=f"{API_V1_PREFIX}/gps", tags=["gps"])
 
     return _app
 

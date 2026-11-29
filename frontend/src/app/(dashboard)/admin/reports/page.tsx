@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import dayjs from "dayjs";
 import {
   CalendarDays,
   ChevronDown,
@@ -80,9 +81,9 @@ export default function AdminReportsPage() {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showLocationDropdown, setShowLocationDropdown] = useState(false);
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
-  const [customStart, setCustomStart] = useState("2026-08-01");
-  const [customEnd, setCustomEnd] = useState("2026-08-25");
-  const [dateRangeLabel, setDateRangeLabel] = useState("Aug 1 – Aug 25, 2026");
+  const [customStart, setCustomStart] = useState(() => dayjs().subtract(30, "day").format("YYYY-MM-DD"));
+  const [customEnd, setCustomEnd] = useState(() => dayjs().format("YYYY-MM-DD"));
+  const [dateRangeLabel, setDateRangeLabel] = useState(() => `Last 30 Days (${dayjs().subtract(30, "day").format("MMM D")} – ${dayjs().format("MMM D, YYYY")})`);
   const [hoveredMonth, setHoveredMonth] = useState<string | null>(null);
 
   const fetchReports = async (
@@ -118,14 +119,17 @@ export default function AdminReportsPage() {
 
   const handleTabChange = (tab: string) => {
     setTimeRange(tab);
+    const today = dayjs();
     if (tab === "Today") {
-      setDateRangeLabel("Today (Aug 25, 2026)");
+      setDateRangeLabel(`Today (${today.format("MMM D, YYYY")})`);
     } else if (tab === "7D") {
-      setDateRangeLabel("Last 7 Days (Aug 19 – Aug 25, 2026)");
+      setDateRangeLabel(`Last 7 Days (${today.subtract(7, "day").format("MMM D")} – ${today.format("MMM D, YYYY")})`);
     } else if (tab === "30D") {
-      setDateRangeLabel("Last 30 Days (Jul 26 – Aug 25, 2026)");
+      setDateRangeLabel(`Last 30 Days (${today.subtract(30, "day").format("MMM D")} – ${today.format("MMM D, YYYY")})`);
     } else if (tab === "This Year") {
-      setDateRangeLabel("Year 2026 (Jan – Dec)");
+      setDateRangeLabel(`Year ${today.format("YYYY")} (Jan – Dec)`);
+    } else if (tab === "All Time") {
+      setDateRangeLabel("All Time (Complete History)");
     } else if (tab === "Custom") {
       setShowDatePicker(true);
     }
@@ -344,21 +348,21 @@ export default function AdminReportsPage() {
               <span className="text-[11px] text-slate-400 font-medium">Quick presets:</span>
               <button
                 type="button"
-                onClick={() => { setCustomStart("2026-08-19"); setCustomEnd("2026-08-25"); }}
+                onClick={() => { setCustomStart(dayjs().subtract(7, "day").format("YYYY-MM-DD")); setCustomEnd(dayjs().format("YYYY-MM-DD")); }}
                 className="text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg font-medium transition-colors"
               >
                 7 Days
               </button>
               <button
                 type="button"
-                onClick={() => { setCustomStart("2026-08-11"); setCustomEnd("2026-08-25"); }}
+                onClick={() => { setCustomStart(dayjs().subtract(14, "day").format("YYYY-MM-DD")); setCustomEnd(dayjs().format("YYYY-MM-DD")); }}
                 className="text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg font-medium transition-colors"
               >
                 14 Days
               </button>
               <button
                 type="button"
-                onClick={() => { setCustomStart("2026-07-26"); setCustomEnd("2026-08-25"); }}
+                onClick={() => { setCustomStart(dayjs().subtract(30, "day").format("YYYY-MM-DD")); setCustomEnd(dayjs().format("YYYY-MM-DD")); }}
                 className="text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg font-medium transition-colors"
               >
                 30 Days
@@ -521,7 +525,8 @@ export default function AdminReportsPage() {
               setSelectedLocation("All Locations");
               setSelectedCategory("All Categories");
               setTimeRange("30D");
-              setDateRangeLabel("Last 30 Days (Jul 26 – Aug 25, 2026)");
+              const today = dayjs();
+              setDateRangeLabel(`Last 30 Days (${today.subtract(30, "day").format("MMM D")} – ${today.format("MMM D, YYYY")})`);
             }}
             className="text-blue-600 hover:text-blue-800 underline font-semibold ml-auto cursor-pointer"
           >
@@ -548,9 +553,14 @@ export default function AdminReportsPage() {
               <h3 className="text-lg font-bold text-slate-900 mt-0.5">
                 ৳ {Number(kpi.total_revenue || 0).toLocaleString()}
               </h3>
+              {timeRange !== "All Time" && data?.kpi?.all_time_revenue !== undefined && (
+                <span className="text-[10px] text-slate-400 block mt-0.5 font-medium">
+                  ৳ {Number(data.kpi.all_time_revenue).toLocaleString()} all-time
+                </span>
+              )}
               <p className="text-emerald-500 text-[11px] font-semibold flex items-center gap-1 mt-1">
                 <span>↑ {kpi.revenue_change || "12.5%"}</span>
-                <span className="text-slate-400 font-normal text-[10px]">vs last month</span>
+                <span className="text-slate-400 font-normal text-[10px]">vs previous period</span>
               </p>
             </div>
           </div>
@@ -568,9 +578,14 @@ export default function AdminReportsPage() {
               <h3 className="text-lg font-bold text-slate-900 mt-0.5">
                 {Number(kpi.total_bookings || 0).toLocaleString()}
               </h3>
+              {timeRange !== "All Time" && data?.kpi?.all_time_bookings !== undefined && (
+                <span className="text-[10px] text-slate-400 block mt-0.5 font-medium">
+                  {Number(data.kpi.all_time_bookings).toLocaleString()} all-time
+                </span>
+              )}
               <p className="text-emerald-500 text-[11px] font-semibold flex items-center gap-1 mt-1">
                 <span>↑ {kpi.bookings_change || "8.6%"}</span>
-                <span className="text-slate-400 font-normal text-[10px]">vs last month</span>
+                <span className="text-slate-400 font-normal text-[10px]">vs previous period</span>
               </p>
             </div>
           </div>
@@ -590,7 +605,7 @@ export default function AdminReportsPage() {
               </h3>
               <p className="text-emerald-500 text-[11px] font-semibold flex items-center gap-1 mt-1">
                 <span>↑ {kpi.users_change || "15.3%"}</span>
-                <span className="text-slate-400 font-normal text-[10px]">vs last month</span>
+                <span className="text-slate-400 font-normal text-[10px]">vs previous period</span>
               </p>
             </div>
           </div>
@@ -610,7 +625,7 @@ export default function AdminReportsPage() {
               </h3>
               <p className="text-emerald-500 text-[11px] font-semibold flex items-center gap-1 mt-1">
                 <span>↑ {kpi.listings_change || "7.2%"}</span>
-                <span className="text-slate-400 font-normal text-[10px]">vs last month</span>
+                <span className="text-slate-400 font-normal text-[10px]">vs previous period</span>
               </p>
             </div>
           </div>
@@ -630,7 +645,7 @@ export default function AdminReportsPage() {
 
             {/* Time range tabs */}
             <div className="flex items-center gap-1 bg-slate-50 p-1 rounded-xl border border-slate-100 text-xs">
-              {["Today", "7D", "30D", "This Year", "Custom"].map((tab) => (
+              {["Today", "7D", "30D", "This Year", "All Time", "Custom"].map((tab) => (
                 <button
                   key={tab}
                   onClick={() => handleTabChange(tab)}
@@ -895,13 +910,13 @@ export default function AdminReportsPage() {
       <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-6">
           <div className="flex items-center gap-1.5">
-            <h2 className="text-sm font-bold text-slate-900">Monthly Revenue Summary (2026)</h2>
+            <h2 className="text-sm font-bold text-slate-900">Monthly Revenue Summary ({dayjs().format("YYYY")})</h2>
             <Info size={14} className="text-slate-400" />
           </div>
           <div className="flex items-center gap-4 text-xs font-medium">
             <div className="flex items-center gap-1.5">
               <div className="w-3 h-3 rounded-md bg-blue-600"></div>
-              <span className="text-slate-600">Current Month (Aug)</span>
+              <span className="text-slate-600">Current Month ({dayjs().format("MMM")})</span>
             </div>
             <div className="flex items-center gap-1.5">
               <div className="w-3 h-3 rounded-md bg-blue-100 border border-blue-200"></div>

@@ -21,8 +21,48 @@ from app.schemas.product import (
     BulkOfferPayload,
     ProductDetailOut
 )
+from app.services.gps_locations import resolve_coordinates
 
 router = APIRouter()
+
+
+def _build_product_out(p: Product) -> ProductOut:
+    imgs = sorted(p.images, key=lambda i: i.sort_order) if getattr(p, "images", None) else []
+    img_url = next((img.url for img in imgs if img.is_primary), imgs[0].url if imgs else None)
+    owner_name = f"{p.owner.first_name} {p.owner.last_name}" if getattr(p, "owner", None) else "Verified Host"
+    owner_email = p.owner.email if getattr(p, "owner", None) else None
+    category_name = p.category.name if getattr(p, "category", None) else "General"
+
+    return ProductOut(
+        id=p.id,
+        title=p.title,
+        slug=p.slug,
+        price_per_day=p.price_per_day,
+        city=p.city,
+        area=p.area,
+        avg_rating=p.avg_rating,
+        review_count=p.review_count,
+        category_id=p.category_id,
+        owner_id=p.owner_id,
+        is_featured=p.is_featured,
+        is_trending=p.is_trending,
+        discount_percentage=p.discount_percentage or 0,
+        offer_title=p.offer_title,
+        offer_active=p.offer_active or False,
+        owner_name=owner_name,
+        owner_email=owner_email,
+        category_name=category_name,
+        status=p.status,
+        is_active=bool(p.is_active),
+        image_url=img_url,
+        images=[{"url": img.url, "is_primary": img.is_primary} for img in imgs],
+        is_wishlisted=False,
+        gps_tracking_enabled=bool(getattr(p, "gps_tracking_enabled", False)),
+        gps_tracker_id=getattr(p, "gps_tracker_id", None),
+        gps_home_lat=float(p.gps_home_lat) if getattr(p, "gps_home_lat", None) is not None else None,
+        gps_home_lng=float(p.gps_home_lng) if getattr(p, "gps_home_lng", None) is not None else None,
+        gps_geofence_radius_km=float(getattr(p, "gps_geofence_radius_km", 25.0) or 25.0),
+    )
 
 @router.get("", response_model=list[ProductOut])
 async def get_products(
@@ -77,43 +117,7 @@ async def get_products(
     result = await db.execute(stmt)
     products = result.scalars().all()
     
-    out = []
-    for p in products:
-        imgs = sorted(p.images, key=lambda i: i.sort_order)
-        img_url = next((img.url for img in imgs if img.is_primary), imgs[0].url if imgs else None)
-        
-        owner_name = f"{p.owner.first_name} {p.owner.last_name}" if p.owner else "Verified Host"
-        owner_email = p.owner.email if p.owner else None
-        category_name = p.category.name if p.category else "General"
-
-        out.append(ProductOut(
-            id=p.id,
-            title=p.title,
-            slug=p.slug,
-            description=p.description,
-            price_per_day=p.price_per_day,
-            security_deposit=p.security_deposit,
-            condition=p.condition,
-            city=p.city,
-            area=p.area,
-            avg_rating=p.avg_rating,
-            review_count=p.review_count,
-            category_id=p.category_id,
-            owner_id=p.owner_id,
-            is_featured=p.is_featured,
-            is_trending=p.is_trending,
-            discount_percentage=p.discount_percentage or 0,
-            offer_title=p.offer_title,
-            offer_active=p.offer_active or False,
-            owner_name=owner_name,
-            owner_email=owner_email,
-            category_name=category_name,
-            status=p.status,
-            is_active=bool(p.is_active),
-            image_url=img_url,
-            images=[{"url": img.url, "is_primary": img.is_primary} for img in imgs],
-            is_wishlisted=False
-        ))
+    out = [_build_product_out(p) for p in products]
         
     return out
 
@@ -141,6 +145,13 @@ async def create_product(
     if is_active_val and init_status == "PENDING":
         init_status = "APPROVED"
 
+    gps_enabled = bool(product_in.gps_tracking_enabled)
+    tracker_id = f"RH-SIM-{uuid.uuid4().hex[:6].upper()}" if gps_enabled else None
+    home_lat = product_in.gps_home_lat
+    home_lng = product_in.gps_home_lng
+    if gps_enabled and (home_lat is None or home_lng is None):
+        home_lat, home_lng = resolve_coordinates(product_in.city, product_in.area)
+
     new_product = Product(
         owner_id=owner_id,
         category_id=product_in.category_id,
@@ -157,6 +168,11 @@ async def create_product(
         offer_active=False,
         status=init_status,
         is_active=is_active_val,
+        gps_tracking_enabled=gps_enabled,
+        gps_tracker_id=tracker_id,
+        gps_home_lat=home_lat,
+        gps_home_lng=home_lng,
+        gps_geofence_radius_km=product_in.gps_geofence_radius_km or 25.0,
     )
     
     db.add(new_product)
@@ -203,7 +219,12 @@ async def create_product(
         is_active=bool(new_product.is_active),
         image_url=primary_url,
         images=[{"url": url, "is_primary": (i == 0)} for i, url in enumerate(image_list)],
-        is_wishlisted=False
+        is_wishlisted=False,
+        gps_tracking_enabled=bool(new_product.gps_tracking_enabled),
+        gps_tracker_id=new_product.gps_tracker_id,
+        gps_home_lat=float(new_product.gps_home_lat) if new_product.gps_home_lat is not None else None,
+        gps_home_lng=float(new_product.gps_home_lng) if new_product.gps_home_lng is not None else None,
+        gps_geofence_radius_km=float(new_product.gps_geofence_radius_km or 25.0),
     )
 
 # ── Admin Bulk Offer Endpoint ──────────────────────────────────────────────────
@@ -413,41 +434,8 @@ async def update_product_status(
         
     await db.commit()
     await db.refresh(product)
-    
-    imgs = sorted(product.images, key=lambda i: i.sort_order) if product.images else []
-    img_url = next((img.url for img in imgs if img.is_primary), imgs[0].url if imgs else None)
-    owner_name = f"{product.owner.first_name} {product.owner.last_name}" if product.owner else "Verified Host"
-    owner_email = product.owner.email if product.owner else None
-    category_name = product.category.name if product.category else "General"
 
-    return ProductOut(
-        id=product.id,
-        title=product.title,
-        slug=product.slug,
-        description=product.description,
-        price_per_day=product.price_per_day,
-        security_deposit=product.security_deposit,
-        condition=product.condition,
-        city=product.city,
-        area=product.area,
-        avg_rating=product.avg_rating,
-        review_count=product.review_count,
-        category_id=product.category_id,
-        owner_id=product.owner_id,
-        is_featured=product.is_featured,
-        is_trending=product.is_trending,
-        discount_percentage=product.discount_percentage or 0,
-        offer_title=product.offer_title,
-        offer_active=product.offer_active or False,
-        owner_name=owner_name,
-        owner_email=owner_email,
-        category_name=category_name,
-        status=product.status,
-        is_active=bool(product.is_active),
-        image_url=img_url,
-        images=[{"url": img.url, "is_primary": img.is_primary} for img in imgs],
-        is_wishlisted=False
-    )
+    return _build_product_out(product)
 
 @router.patch("/{id}", response_model=ProductOut)
 async def update_product(
@@ -485,6 +473,12 @@ async def update_product(
         if hasattr(product, key) and val is not None:
             setattr(product, key, val)
 
+    if update_data.get("gps_tracking_enabled") is True:
+        if not product.gps_tracker_id:
+            product.gps_tracker_id = f"RH-SIM-{uuid.uuid4().hex[:6].upper()}"
+        if product.gps_home_lat is None or product.gps_home_lng is None:
+            product.gps_home_lat, product.gps_home_lng = resolve_coordinates(product.city, product.area)
+
     if update_data.get("status") in ["APPROVED", "ACTIVE"] or update_data.get("is_active") is True:
         product.status = "APPROVED"
         product.is_active = True
@@ -521,41 +515,7 @@ async def update_product(
         .where(Product.id == product.id)
     )
     product = (await db.execute(stmt_reload)).scalars().first()
-    
-    imgs = sorted(product.images, key=lambda i: i.sort_order) if product.images else []
-    img_url = next((img.url for img in imgs if img.is_primary), imgs[0].url if imgs else None)
-    owner_name = f"{product.owner.first_name} {product.owner.last_name}" if product.owner else "Verified Host"
-    owner_email = product.owner.email if product.owner else None
-    category_name = product.category.name if product.category else "General"
-
-    return ProductOut(
-        id=product.id,
-        title=product.title,
-        slug=product.slug,
-        description=product.description,
-        price_per_day=product.price_per_day,
-        security_deposit=product.security_deposit,
-        condition=product.condition,
-        city=product.city,
-        area=product.area,
-        avg_rating=product.avg_rating,
-        review_count=product.review_count,
-        category_id=product.category_id,
-        owner_id=product.owner_id,
-        is_featured=product.is_featured,
-        is_trending=product.is_trending,
-        discount_percentage=product.discount_percentage or 0,
-        offer_title=product.offer_title,
-        offer_active=product.offer_active or False,
-        owner_name=owner_name,
-        owner_email=owner_email,
-        category_name=category_name,
-        status=product.status,
-        is_active=bool(product.is_active),
-        image_url=img_url,
-        images=[{"url": img.url, "is_primary": img.is_primary} for img in imgs],
-        is_wishlisted=False
-    )
+    return _build_product_out(product)
 
 @router.delete("/{id}", status_code=204)
 async def delete_product(
