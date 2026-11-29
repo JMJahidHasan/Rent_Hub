@@ -20,31 +20,7 @@ import { useRecentlyViewedStore } from "@/store/recentlyViewedStore";
 import { useAuthStore } from "@/features/auth/authStore";
 import { useFlyToCart } from "@/context/FlyToCartContext";
 import { useWishlistStore } from "@/store/wishlistStore";
-
-// ── Feature Highlights ─────────────────────────────────────────────────────────
-const FEATURE_KEYWORDS: { label: string; icon: React.ReactNode }[] = [
-  { label: "Automatic", icon: <Settings size={14} /> },
-  { label: "Fuel Efficient", icon: <Fuel size={14} /> },
-  { label: "5 Seats", icon: <Users size={14} /> },
-  { label: "Air Condition", icon: <Wind size={14} /> },
-  { label: "Bluetooth", icon: <Wifi size={14} /> },
-  { label: "Well Maintained", icon: <Check size={14} /> },
-  { label: "Music System", icon: <Music size={14} /> },
-  { label: "Camera", icon: <Camera size={14} /> },
-  { label: "USB Charger", icon: <Zap size={14} /> },
-  { label: "Central Lock", icon: <Lock size={14} /> },
-  { label: "ABS Brakes", icon: <Shield size={14} /> },
-  { label: "Power Steering", icon: <Settings size={14} /> },
-  { label: "Airbags", icon: <Shield size={14} /> },
-  { label: "Rear Camera", icon: <Camera size={14} /> },
-];
-
-function getHighlightsFromDescription(desc: string): typeof FEATURE_KEYWORDS {
-  if (!desc) return FEATURE_KEYWORDS.slice(0, 6);
-  const lower = desc.toLowerCase();
-  const matched = FEATURE_KEYWORDS.filter((f) => lower.includes(f.label.toLowerCase()));
-  return matched.length >= 3 ? matched : FEATURE_KEYWORDS.slice(0, 6);
-}
+import { getDynamicHighlights, getCategoryFeatures } from "@/lib/highlights";
 
 const TABS = ["Overview", "Features", "Specifications", "Reviews", "Location"];
 type DurationMode = "Daily" | "Weekly" | "Monthly";
@@ -991,7 +967,12 @@ function getFallbackProduct(slug: string) {
     );
   }
 
-  const highlights = getHighlightsFromDescription(product.description || "");
+  const highlights = getDynamicHighlights(
+    product.description || "",
+    product.category?.slug,
+    product.category?.name,
+    product.title
+  );
   const ownerInitials = `${product.owner?.first_name?.[0] || "?"}${product.owner?.last_name?.[0] || ""}`;
 
   return (
@@ -1398,7 +1379,7 @@ function getFallbackProduct(slug: string) {
             <Reveal delay={0.1}>
               <div>
                 <p className={`text-sm text-slate-600 leading-relaxed ${!descExpanded ? "line-clamp-3" : ""}`}>
-                  {product.description || `Well maintained ${product.title} in excellent condition. Perfect for city rides, corporate use or family trips. Comfortable, fuel efficient and clean interior.`}
+                  {product.description || `High quality ${product.title} in excellent, pristine condition. Inspected, verified, and ready for immediate booking.`}
                 </p>
                 <motion.button
                   onClick={() => setDescExpanded(!descExpanded)}
@@ -1472,7 +1453,7 @@ function getFallbackProduct(slug: string) {
                     <TiltCard className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm">
                       <h3 className="font-bold text-slate-900 mb-4 text-sm">Features</h3>
                       <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-                        {FEATURE_KEYWORDS.slice(0, 12).map((f, i) => (
+                        {getCategoryFeatures(product.category?.slug, product.category?.name, product.title).slice(0, 12).map((f, i) => (
                           <motion.div
                             key={i}
                             initial={{ opacity: 0, x: -10 }}
@@ -1638,7 +1619,7 @@ function getFallbackProduct(slug: string) {
                 {activeTab === "Features" && (
                   <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm">
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3.5">
-                      {FEATURE_KEYWORDS.map((f, i) => (
+                      {getCategoryFeatures(product.category?.slug, product.category?.name, product.title).map((f, i) => (
                         <motion.div
                           key={i}
                           initial={{ opacity: 0, x: -10 }}
