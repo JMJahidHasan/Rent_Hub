@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import AppShell from "@/components/layout/AppShell";
 import { useAuthStore } from "@/features/auth/authStore";
 import apiClient from "@/lib/axios";
@@ -267,11 +268,14 @@ function GpsMapCanvas({
 
 // ─── Main Page ───────────────────────────────────────────────────────────────
 
-export default function OwnerGpsTrackingPage() {
+function OwnerGpsTrackingContent() {
   const { user } = useAuthStore();
+  const searchParams = useSearchParams();
+  const targetBookingId = searchParams.get("booking_id");
+
   const [sessions, setSessions] = useState<TrackedSession[]>([]);
   const [trails, setTrails] = useState<Record<string, TelemetryPoint[]>>({});
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(targetBookingId);
   const [alerts, setAlerts] = useState<GpsAlert[]>([]);
   const [loading, setLoading] = useState(true);
   const [simulating, setSimulating] = useState<Record<string, boolean>>({});
@@ -283,24 +287,53 @@ export default function OwnerGpsTrackingPage() {
   const fetchSessions = useCallback(async () => {
     try {
       const res = await apiClient.get("/gps/owner/active");
-      const data: TrackedSession[] = Array.isArray(res.data) ? res.data : [];
+      const raw = res.data;
+      const rawList: any[] = Array.isArray(raw) ? raw : (raw?.items || []);
+      const data: TrackedSession[] = rawList.map((item: any) => ({
+        booking_id: item.booking_id || item.id,
+        product_title: item.product_title || "Rental Item",
+        tracker_id: item.tracker_id || `TRK-${(item.booking_id || item.id || "").slice(0, 8)}`,
+        status: item.status || "active",
+        current_lat: item.current_lat ?? item.origin_lat,
+        current_lng: item.current_lng ?? item.origin_lng,
+        current_speed_kmh: item.speed_kmh ?? item.current_speed_kmh ?? 0,
+        battery_pct: item.battery_pct ?? 95,
+        signal_strength: typeof item.signal_strength === "number" ? item.signal_strength : 4,
+        geofence_active: !item.is_outside_geofence,
+        geofence_radius_km: item.geofence_radius_km || 10,
+        home_lat: item.origin_lat ?? item.home_lat ?? 23.8103,
+        home_lng: item.origin_lng ?? item.home_lng ?? 90.4125,
+        started_at: item.started_at || new Date().toISOString(),
+        renter_name: item.renter_name || "Customer",
+      }));
       setSessions(data);
       setLastRefresh(new Date());
-      if (data.length > 0 && !selectedId) {
-        setSelectedId(data[0].booking_id);
+
+      if (data.length > 0) {
+        if (targetBookingId && data.some((d) => d.booking_id === targetBookingId)) {
+          setSelectedId(targetBookingId);
+        } else if (!selectedId) {
+          setSelectedId(data[0].booking_id);
+        }
       }
     } catch {
       // silent — may 404 if no active sessions
     } finally {
       setLoading(false);
     }
-  }, [selectedId]);
+  }, [selectedId, targetBookingId]);
 
   // ── Fetch trail for selected session ──────────────────────────────────────
   const fetchTrail = useCallback(async (bookingId: string) => {
     try {
       const res = await apiClient.get(`/gps/bookings/${bookingId}`);
-      const telemetry: TelemetryPoint[] = res.data?.telemetry || [];
+      const rawTelemetry = res.data?.telemetry || res.data?.logs || [];
+      const telemetry: TelemetryPoint[] = rawTelemetry.map((p: any) => ({
+        lat: p.lat ?? p.latitude ?? 23.81,
+        lng: p.lng ?? p.longitude ?? 90.41,
+        speed_kmh: p.speed_kmh ?? 0,
+        timestamp: p.recorded_at ?? p.timestamp ?? new Date().toISOString(),
+      }));
       setTrails((prev) => ({ ...prev, [bookingId]: telemetry.slice(-50) }));
     } catch {
       // silent
@@ -377,11 +410,15 @@ export default function OwnerGpsTrackingPage() {
   const triggerSimulation = async (bookingId: string) => {
     setSimulating((prev) => ({ ...prev, [bookingId]: true }));
     try {
-      await apiClient.post(`/gps/bookings/${bookingId}/simulate`);
-    } catch {
-      // silent
+      await apiClient.post(`/gps/bookings/${bookingId}/simulate`, {
+        action: "step",
+      });
+      await fetchSessions();
+      await fetchTrail(bookingId);
+    } catch (e) {
+      console.error(e);
     } finally {
-      setTimeout(() => setSimulating((prev) => ({ ...prev, [bookingId]: false })), 3000);
+      setTimeout(() => setSimulating((prev) => ({ ...prev, [bookingId]: false })), 1500);
     }
   };
 
@@ -597,5 +634,22 @@ export default function OwnerGpsTrackingPage() {
         </div>
       </div>
     </AppShell>
+  );
+}
+
+export default function OwnerGpsTrackingPage() {
+  return (
+    <Suspense
+      fallback={
+        <AppShell>
+          <div className="p-12 text-center text-slate-500 font-sans min-h-screen bg-[#F8FAFC]">
+            <div className="w-8 h-8 border-4 border-violet-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+            Loading live GPS tracking fleet...
+          </div>
+        </AppShell>
+      }
+    >
+      <OwnerGpsTrackingContent />
+    </Suspense>
   );
 }
