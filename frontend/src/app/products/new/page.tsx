@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import apiClient from "@/lib/axios";
 import { useAuthStore } from "@/features/auth/authStore";
+import { CATEGORY_HIGHLIGHT_PRESETS, resolveCategoryKey } from "@/lib/highlights";
 
 export interface ListingPhoto {
   id: string;
@@ -36,12 +37,12 @@ export interface ListingPhoto {
 }
 
 const PHOTO_TAGS: { value: ListingPhoto["tag"]; label: string; icon: string; desc: string }[] = [
-  { value: "front", label: "Front View", icon: "🚗", desc: "Main / Cover angle" },
-  { value: "back", label: "Back View", icon: "🔙", desc: "Rear / Back angle" },
-  { value: "inside", label: "Inside / Interior", icon: "💺", desc: "Cabin / Cockpit / Screen" },
-  { value: "side", label: "Side View", icon: "🚘", desc: "Left / Right profile" },
-  { value: "detail", label: "Close-up / Specs", icon: "🔍", desc: "Accessories or details" },
-  { value: "other", label: "Other Angle", icon: "📸", desc: "Additional view" },
+  { value: "front", label: "Front View", icon: "📸", desc: "Main / Cover angle" },
+  { value: "back", label: "Back View", icon: "🔄", desc: "Rear / Back angle" },
+  { value: "inside", label: "Inside / Interior", icon: "🔍", desc: "Interior, lining or screen" },
+  { value: "side", label: "Side View", icon: "📐", desc: "Side profile or fit" },
+  { value: "detail", label: "Close-up / Details", icon: "✨", desc: "Fabric, accessories or specs" },
+  { value: "other", label: "Other Angle", icon: "🖼️", desc: "Additional view" },
 ];
 
 export default function AddListingPage() {
@@ -80,6 +81,40 @@ export default function AddListingPage() {
   // GPS tracking opt-in state
   const [gpsEnabled, setGpsEnabled] = useState(false);
   const [gpsGeofenceRadius, setGpsGeofenceRadius] = useState(10);
+
+  // Dynamic Key Highlights state
+  const [selectedHighlights, setSelectedHighlights] = useState<string[]>([]);
+  const [customHighlightInput, setCustomHighlightInput] = useState("");
+
+  const selectedCategory = categories.find((c) => c.id === formData.category_id);
+  const activeCategoryKey = resolveCategoryKey(
+    selectedCategory?.slug,
+    selectedCategory?.name,
+    formData.title
+  );
+  const categoryPresets = CATEGORY_HIGHLIGHT_PRESETS[activeCategoryKey] || CATEGORY_HIGHLIGHT_PRESETS.general;
+
+  // When category changes, load recommended presets for that category
+  useEffect(() => {
+    if (activeCategoryKey) {
+      const presets = CATEGORY_HIGHLIGHT_PRESETS[activeCategoryKey] || CATEGORY_HIGHLIGHT_PRESETS.general;
+      setSelectedHighlights(presets.slice(0, 5).map((p) => p.label));
+    }
+  }, [formData.category_id]);
+
+  const toggleHighlight = (label: string) => {
+    setSelectedHighlights((prev) =>
+      prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]
+    );
+  };
+
+  const handleAddCustomHighlight = () => {
+    const trimmed = customHighlightInput.trim();
+    if (trimmed && !selectedHighlights.includes(trimmed)) {
+      setSelectedHighlights((prev) => [...prev, trimmed]);
+      setCustomHighlightInput("");
+    }
+  };
 
   useEffect(() => {
     apiClient.get("/cms/categories")
@@ -249,8 +284,19 @@ export default function AddListingPage() {
       const orderedPhotos = [primaryPhoto, ...photos.filter((p) => p.id !== primaryPhoto.id)];
       const imageUrls = orderedPhotos.map((p) => p.url);
 
+      // Append selected dynamic highlights to listing description
+      let finalDescription = formData.description.trim();
+      if (selectedHighlights.length > 0) {
+        finalDescription = finalDescription
+          .replace(/(?:### Key Highlights|### Highlights)[\s\S]*?(?:\n###|$)/i, "")
+          .trim();
+        const highlightsBlock = `\n\n### Key Highlights\n` + selectedHighlights.map((h) => `* ${h}`).join("\n");
+        finalDescription = finalDescription ? `${finalDescription}${highlightsBlock}` : highlightsBlock.trim();
+      }
+
       const payload = {
         ...formData,
+        description: finalDescription,
         price_per_day: parseFloat(formData.price_per_day),
         security_deposit: parseFloat(formData.security_deposit || "0"),
         image_url: primaryPhoto.url,
@@ -489,6 +535,101 @@ export default function AddListingPage() {
                   placeholder="Describe your item, key features, package inclusions, and rental rules..."
                   className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all text-sm resize-none"
                 />
+              </div>
+
+              {/* Dynamic Category-Aware Highlights */}
+              <div className="pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-between mb-2">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+                      Key Highlights & Feature Badges
+                    </label>
+                    <p className="text-[11px] text-slate-500">
+                      Feature pills displayed prominently under the price. Tailored to {selectedCategory?.name || "your category"}.
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
+                    {selectedHighlights.length} selected
+                  </span>
+                </div>
+
+                {/* Selected Highlights Chips */}
+                {selectedHighlights.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mb-3 p-3 bg-indigo-50/50 rounded-2xl border border-indigo-100">
+                    {selectedHighlights.map((hl) => (
+                      <span
+                        key={hl}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold shadow-xs"
+                      >
+                        <Sparkles size={12} className="text-indigo-200" />
+                        {hl}
+                        <button
+                          type="button"
+                          onClick={() => toggleHighlight(hl)}
+                          className="hover:bg-indigo-700 p-0.5 rounded-full text-indigo-200 hover:text-white transition-colors"
+                          title="Remove highlight"
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Suggested Preset Badges */}
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    Suggested for {selectedCategory?.name || "this category"} (click to toggle):
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {categoryPresets.map((preset) => {
+                      const isSelected = selectedHighlights.includes(preset.label);
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => toggleHighlight(preset.label)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                            isSelected
+                              ? "bg-indigo-50 border-indigo-400 text-indigo-700 font-bold shadow-xs"
+                              : "bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+                          }`}
+                        >
+                          <span className={isSelected ? "text-indigo-600" : "text-slate-400"}>
+                            {preset.icon}
+                          </span>
+                          {preset.label}
+                          {isSelected && <Check size={12} className="text-indigo-600 ml-0.5" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Add Custom Highlight Input */}
+                <div className="flex items-center gap-2 mt-3">
+                  <input
+                    type="text"
+                    value={customHighlightInput}
+                    onChange={(e) => setCustomHighlightInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddCustomHighlight();
+                      }
+                    }}
+                    placeholder="Add custom highlight badge (e.g. 'Dry Cleaned Only', 'Includes Tripod')..."
+                    className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-200 text-xs outline-none font-medium"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomHighlight}
+                    disabled={!customHighlightInput.trim()}
+                    className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-indigo-600 disabled:opacity-40 disabled:hover:bg-slate-900 transition-colors cursor-pointer flex items-center gap-1"
+                  >
+                    <Plus size={14} /> Add Badge
+                  </button>
+                </div>
               </div>
             </div>
           </div>
