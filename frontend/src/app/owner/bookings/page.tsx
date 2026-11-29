@@ -1,12 +1,15 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import AppShell from "@/components/layout/AppShell";
 import {
   Calendar, MapPin, Clock, Star, CheckCircle2, XCircle, RefreshCw,
   Check, X, ChevronDown, Phone, Mail, User, MessageCircle, MoreVertical,
-  CarFront, Camera, Monitor, Building, Trophy, Package, ChevronRight, Tag
+  CarFront, Camera, Monitor, Building, Trophy, Package, ChevronRight, Tag,
+  Satellite,
 } from "lucide-react";
+import Link from "next/link";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 
@@ -24,10 +27,8 @@ function getCategoryIcon(catName: string = "") {
   return <Package size={14} className="text-indigo-600" />;
 }
 
-import { useSearchParams, useRouter } from "next/navigation";
 import { useAuthStore } from "@/features/auth/authStore";
 import apiClient from "@/lib/axios";
-
 function BookingRequestsPageContent() {
   const router = useRouter();
   const { user, isAuthenticated } = useAuthStore();
@@ -330,6 +331,17 @@ function BookingRequestsPageContent() {
                               <Check size={13} />
                               {b.is_bargain ? `Accept Offer (৳${b.offered_daily_rate || b.daily_rate}/d)` : "Accept"}
                             </button>
+                          </div>
+                        )}
+                        {/* GPS track button for approved GPS-enabled bookings */}
+                        {isApproved && b.gps_tracking_enabled && (
+                          <div className="mt-1" onClick={(e) => e.stopPropagation()}>
+                            <Link
+                              href="/owner/tracking"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 rounded-xl text-xs font-bold transition-all"
+                            >
+                              <Satellite size={12} /> Track Item
+                            </Link>
                           </div>
                         )}
                       </div>

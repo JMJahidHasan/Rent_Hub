@@ -9,6 +9,7 @@ class ProductSimple(BaseModel):
     image_url: Optional[str] = None
     price_per_day: Optional[float] = None
     city: Optional[str] = None
+    gps_tracking_enabled: bool = False
 
     class Config:
         from_attributes = True
@@ -60,6 +61,11 @@ class BookingOut(BaseModel):
     offered_daily_rate: Optional[float] = None
     bargain_status: Optional[str] = None
     bargain_notes: Optional[str] = None
+
+    # GPS Tracking Snapshot (extra 7% owner system fee)
+    gps_tracking_enabled: bool = False
+    gps_fee_rate: float = 0.0
+    gps_fee_amount: float = 0.0
 
     # Joined relations for easy UI display
     product: Optional[ProductSimple] = None

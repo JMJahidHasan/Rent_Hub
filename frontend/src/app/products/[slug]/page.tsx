@@ -11,7 +11,7 @@ import {
   Heart, MessageCircle, ShoppingCart, Check, RotateCcw,
   Wifi, Wind, Zap, Settings, Eye, Lock, Camera, Music, Fuel, Users,
   Package, Loader2, AlertTriangle, Play, Pause, Maximize2, Move3d, ShieldAlert,
-  Tag, Send
+  Tag, Send, Satellite
 } from "lucide-react";
 import dayjs from "dayjs";
 import apiClient from "@/lib/axios";
@@ -1309,6 +1309,16 @@ function getFallbackProduct(slug: string) {
                   >
                     <Shield size={12} /> Verified Listing
                   </motion.div>
+                  {product.gps_tracking_enabled && (
+                    <motion.div
+                      initial={{ scale: 0 }}
+                      animate={{ scale: 1 }}
+                      transition={{ type: "spring", delay: 0.35 }}
+                      className="flex items-center gap-1.5 text-xs text-violet-700 font-bold bg-violet-50 px-2.5 py-1 rounded-full border border-violet-200"
+                    >
+                      <Satellite size={12} /> GPS Protected
+                    </motion.div>
+                  )}
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mb-3 leading-tight">
                   {product.title}

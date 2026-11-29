@@ -16,6 +16,8 @@ import {
   Sparkles,
   Receipt,
   Wallet,
+  Satellite,
+  Info,
 } from "lucide-react";
 import apiClient from "@/lib/axios";
 
@@ -49,6 +51,12 @@ export default function OwnerEarningsPage() {
   const platformFee = grossEarnings - netEarnings;
   const pendingSettlement = stats?.pending_settlement ?? 0;
 
+  // GPS fee stats from analytics API
+  const gpsFeesDeducted: number = stats?.gps_fees_deducted ?? 0;
+  const activeTrackedRentals: number = stats?.active_tracked_rentals ?? 0;
+  const effectiveCommissionRate: number = stats?.effective_commission_rate ?? 10;
+  const hasGpsActivity = gpsFeesDeducted > 0 || activeTrackedRentals > 0;
+
   return (
     <AppShell>
       <div className="p-6 font-sans text-slate-800 space-y-6 pb-16">
@@ -58,7 +66,7 @@ export default function OwnerEarningsPage() {
             <div className="flex items-center gap-2.5">
               <h1 className="text-2xl font-black text-slate-900 tracking-tight">Earnings & Financial Statements</h1>
               <span className="bg-emerald-50 text-emerald-700 border border-emerald-200/60 px-2.5 py-0.5 rounded-full text-[11px] font-bold">
-                10% Standard Host Fee
+                {hasGpsActivity ? `${effectiveCommissionRate.toFixed(1)}% Effective Fee` : "10% Standard Host Fee"}
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-1 font-medium">
@@ -122,13 +130,51 @@ export default function OwnerEarningsPage() {
           </div>
         </div>
 
+        {/* GPS Commission Breakdown (shown when owner has GPS activity) */}
+        {hasGpsActivity && (
+          <div className="bg-violet-50 p-5 rounded-2xl border border-violet-200 space-y-3">
+            <div className="flex items-center gap-2">
+              <Satellite size={16} className="text-violet-600" />
+              <h3 className="font-bold text-violet-900 text-sm">GPS Tracking Fee Breakdown</h3>
+              {activeTrackedRentals > 0 && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-violet-600 text-white ml-auto">
+                  {activeTrackedRentals} Active
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="bg-white rounded-xl p-3 border border-violet-100">
+                <p className="text-slate-400 text-[10px] font-medium uppercase tracking-wider">Base Commission</p>
+                <p className="text-slate-900 font-black text-base mt-0.5">10%</p>
+                <p className="text-slate-400 text-[10px]">Standard platform fee</p>
+              </div>
+              <div className="bg-white rounded-xl p-3 border border-violet-200">
+                <p className="text-violet-500 text-[10px] font-medium uppercase tracking-wider">GPS Surcharge</p>
+                <p className="text-violet-700 font-black text-base mt-0.5">+7%</p>
+                <p className="text-violet-400 text-[10px]">Tracking protection fee</p>
+              </div>
+              <div className="bg-violet-100 rounded-xl p-3 border border-violet-200">
+                <p className="text-violet-600 text-[10px] font-medium uppercase tracking-wider">Effective Rate</p>
+                <p className="text-violet-900 font-black text-base mt-0.5">{effectiveCommissionRate.toFixed(1)}%</p>
+                <p className="text-violet-500 text-[10px]">Weighted avg (your mix)</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2 text-[11px] text-violet-700 bg-white rounded-xl p-3 border border-violet-100">
+              <Info size={12} className="shrink-0 mt-0.5 text-violet-500" />
+              <span>
+                GPS fee deducted this period: <span className="font-black">৳ {Number(gpsFeesDeducted).toLocaleString()}</span>.
+                This is the 7% surcharge on GPS-enabled bookings only — snapshots are locked at booking time and do not change if the rate is updated later.
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Payouts Disbursals Table */}
         <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-slate-900 text-sm">Disbursal & Settlement History</h3>
             <span className="text-xs text-slate-400 font-mono">Automated bi-weekly cycle</span>
           </div>
-
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-700">
               <thead className="bg-slate-50 text-slate-400 font-semibold border-b border-slate-100">

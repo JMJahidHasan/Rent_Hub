@@ -33,6 +33,9 @@ class SystemSettingsPayload(BaseModel):
     currency_symbol: str = "৳"
     platform_commission_rate: float = 10.0
     customer_service_fee_rate: float = 6.0
+    gps_tracking_enabled_globally: bool = True
+    gps_tracking_fee_rate: float = 7.0
+    gps_default_geofence_radius_km: float = 25.0
     security_deposit_rate: float = 9.0
     refund_grace_hours: int = 24
     require_nid_for_rentals: bool = True
@@ -51,6 +54,9 @@ CURRENT_SYSTEM_SETTINGS = {
     "currency_symbol": "৳",
     "platform_commission_rate": 10.0,
     "customer_service_fee_rate": 6.0,
+    "gps_tracking_enabled_globally": True,
+    "gps_tracking_fee_rate": 7.0,
+    "gps_default_geofence_radius_km": 25.0,
     "security_deposit_rate": 9.0,
     "refund_grace_hours": 24,
     "require_nid_for_rentals": True,
@@ -434,7 +440,7 @@ async def save_system_settings(payload: SystemSettingsPayload, db: AsyncSession 
             admin="Super Admin",
             target="Database: system_settings",
             severity="INFO",
-            details=f"Commission: {payload.platform_commission_rate}%, Deposit: {payload.security_deposit_rate}%, NID Required: {payload.require_nid_for_rentals}"
+            details=f"Commission: {payload.platform_commission_rate}%, GPS Fee: {payload.gps_tracking_fee_rate}%, Deposit: {payload.security_deposit_rate}%, NID Required: {payload.require_nid_for_rentals}"
         )
     except Exception:
         pass

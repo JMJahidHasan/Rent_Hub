@@ -27,6 +27,7 @@ import {
   Play,
   PauseCircle,
   TrendingUp,
+  Satellite,
 } from "lucide-react";
 import apiClient from "@/lib/axios";
 
@@ -363,6 +364,11 @@ export default function OwnerListingsPage() {
                             <MapPin size={12} className="text-slate-400" />
                             {item.city || "Dhaka"}, {item.area || "Gulshan"}
                           </span>
+                          {item.gps_tracking_enabled && (
+                            <span className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-black bg-violet-100 text-violet-700 border border-violet-200">
+                              <Satellite size={8} /> GPS
+                            </span>
+                          )}
                         </td>
 
                         <td className="py-3.5 px-3">

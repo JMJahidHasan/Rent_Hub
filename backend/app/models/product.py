@@ -36,6 +36,13 @@ class Product(Base, UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin):
     offer_title: Mapped[str | None] = mapped_column(String(255), nullable=True)
     offer_active: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
+    # ── GPS Tracking Opt-In (Extra 7% System Fee) ─────────────────────────
+    gps_tracking_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    gps_tracker_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    gps_home_lat: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    gps_home_lng: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    gps_geofence_radius_km: Mapped[float] = mapped_column(Numeric(6, 2), default=25.0, server_default="25.0", nullable=False)
+
     owner: Mapped["User"] = relationship("User")  # type: ignore
     category: Mapped["Category"] = relationship("Category", back_populates="products")  # type: ignore
     images: Mapped[list["ProductImage"]] = relationship("ProductImage", back_populates="product", cascade="all, delete-orphan")

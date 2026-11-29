@@ -112,6 +112,9 @@ class Settings(BaseSettings):
     IDENTITY_DOCUMENT_MAX_SIZE_MB: int = 10
     IDENTITY_ENCRYPTION_KEY: str = ""
 
+    # ─── GPS Tracking ──────────────────────────────────────────────────────
+    GPS_WEBHOOK_SECRET: str = ""
+
     # ─── Computed Properties ───────────────────────────────────────────────
     @property
     def is_production(self) -> bool:

@@ -398,6 +398,11 @@ async def process_payment(
         updated_at=datetime.now(timezone.utc)
     )
     db.add(pm)
+
+    if booking.gps_tracking_enabled:
+        from app.services.gps_service import ensure_session_for_booking
+        await ensure_session_for_booking(db=db, booking=booking, auto_start=True)
+
     await db.commit()
 
     return {

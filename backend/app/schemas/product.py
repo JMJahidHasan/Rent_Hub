@@ -15,6 +15,11 @@ class ProductBase(BaseModel):
     offer_title: Optional[str] = None
     offer_active: bool = False
     is_active: bool = True
+    gps_tracking_enabled: bool = False
+    gps_tracker_id: Optional[str] = None
+    gps_home_lat: Optional[float] = None
+    gps_home_lng: Optional[float] = None
+    gps_geofence_radius_km: float = 25.0
 
 class ProductCreate(BaseModel):
     title: str
@@ -31,6 +36,10 @@ class ProductCreate(BaseModel):
     is_active: Optional[bool] = True
     image_url: Optional[str] = None
     images: Optional[List[str]] = []
+    gps_tracking_enabled: bool = False
+    gps_home_lat: Optional[float] = None
+    gps_home_lng: Optional[float] = None
+    gps_geofence_radius_km: float = 25.0
 
 class ProductStatusUpdate(BaseModel):
     status: str
@@ -52,6 +61,10 @@ class ProductUpdate(BaseModel):
     discount_percentage: Optional[int] = None
     offer_title: Optional[str] = None
     offer_active: Optional[bool] = None
+    gps_tracking_enabled: Optional[bool] = None
+    gps_home_lat: Optional[float] = None
+    gps_home_lng: Optional[float] = None
+    gps_geofence_radius_km: Optional[float] = None
 
 class ProductOfferUpdate(BaseModel):
     discount_percentage: int = 0

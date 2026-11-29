@@ -2,7 +2,7 @@ from typing import Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, text, or_, and_
+from sqlalchemy import select, func, text, or_, and_, case
 from sqlalchemy.orm import selectinload
 from datetime import datetime, timedelta, timezone
 
@@ -10,12 +10,17 @@ import asyncio
 from app.database.session import get_db, AsyncSessionLocal
 from app.models.product import Product, ProductImage
 from app.models.booking import Booking, Dispute
-from app.models.user import User
+from app.models.user import User, Role, user_roles
 from app.models.category import Category
 from app.models.payout import Payout
 from app.models.lister_application import ListerApplication, ListerApplicationStatus
 from app.models.audit_log import AuditLog
 from app.models.backup_snapshot import BackupSnapshot
+from app.services.fees import (
+    aggregate_owner_bookings_financials,
+    compute_booking_owner_net,
+    get_platform_fee_rates,
+)
 
 router = APIRouter()
 
@@ -64,29 +69,36 @@ async def get_owner_stats(
             )
         ) or 0
 
-    # 4. Real Monthly Net Earnings (subtotal minus 10% platform fee)
+    # 4. Real Monthly Net Earnings (subtotal minus base 10% commission & 7% GPS fee on tracked items)
+    rates = await get_platform_fee_rates(db)
+    base_comm_rate = rates["platform_commission_rate"]
     now = datetime.now(timezone.utc)
     first_of_month = datetime(now.year, now.month, 1, tzinfo=timezone.utc).date()
-    
-    monthly_subtotal = 0.0
+
+    monthly_earnings = 0.0
     if target_owner_id:
-        monthly_subtotal = await db.scalar(
-            select(func.sum(Booking.subtotal)).where(
-                Booking.owner_id == target_owner_id,
-                Booking.status.in_(["confirmed", "completed", "active", "approved"]),
-                Booking.created_at >= first_of_month
-            )
-        ) or 0.0
-
-        if float(monthly_subtotal) == 0.0:
-            monthly_subtotal = await db.scalar(
-                select(func.sum(Booking.subtotal)).where(
+        monthly_rows = (
+            await db.execute(
+                select(Booking.subtotal, Booking.gps_fee_rate, Booking.gps_fee_amount).where(
                     Booking.owner_id == target_owner_id,
-                    Booking.status.in_(["confirmed", "completed", "active", "approved"])
+                    Booking.status.in_(["confirmed", "completed", "active", "approved"]),
+                    Booking.created_at >= first_of_month
                 )
-            ) or 0.0
+            )
+        ).all()
 
-    monthly_earnings = float(monthly_subtotal or 0.0) * 0.9  # Net to owner after 10% commission
+        if not monthly_rows:
+            monthly_rows = (
+                await db.execute(
+                    select(Booking.subtotal, Booking.gps_fee_rate, Booking.gps_fee_amount).where(
+                        Booking.owner_id == target_owner_id,
+                        Booking.status.in_(["confirmed", "completed", "active", "approved"])
+                    )
+                )
+            ).all()
+
+        monthly_fin = aggregate_owner_bookings_financials(monthly_rows, base_commission_rate=base_comm_rate)
+        monthly_earnings = monthly_fin["net_earnings"]
 
     # 5. Earnings Overview Chart Data (Last 6 intervals / dates)
     earnings_chart = [
@@ -237,18 +249,37 @@ async def get_owner_stats(
             })
 
     # 9. Real Payout Balance & Disbursal info for Owner
-    all_time_subtotal = 0.0
     total_paid_payouts = 0.0
     pending_payouts = 0.0
     connected_account = None
+    all_time_fin = {
+        "gross_subtotal": 0.0,
+        "base_commission": 0.0,
+        "gps_fees": 0.0,
+        "total_commission": 0.0,
+        "net_earnings": 0.0,
+        "effective_commission_rate": base_comm_rate,
+    }
+    active_tracked_rentals = 0
 
     if target_owner_id:
-        all_time_subtotal = await db.scalar(
-            select(func.sum(Booking.subtotal)).where(
-                Booking.owner_id == target_owner_id,
-                Booking.status.in_(["confirmed", "completed", "active", "approved"])
+        all_time_rows = (
+            await db.execute(
+                select(Booking.subtotal, Booking.gps_fee_rate, Booking.gps_fee_amount).where(
+                    Booking.owner_id == target_owner_id,
+                    Booking.status.in_(["confirmed", "completed", "active", "approved"])
+                )
             )
-        ) or 0.0
+        ).all()
+        all_time_fin = aggregate_owner_bookings_financials(all_time_rows, base_commission_rate=base_comm_rate)
+
+        active_tracked_rentals = await db.scalar(
+            select(func.count(Booking.id)).where(
+                Booking.owner_id == target_owner_id,
+                Booking.gps_tracking_enabled == True,  # noqa: E712
+                Booking.status.in_(["active", "confirmed", "approved"])
+            )
+        ) or 0
 
         total_paid_payouts = float(await db.scalar(
             select(func.sum(Payout.net_amount)).where(
@@ -284,20 +315,23 @@ async def get_owner_stats(
         next_payout_date_str = next_friday.strftime("Friday, %d %b")
 
         # Ongoing rentals pending settlement
-        ongoing_subtotal = await db.scalar(
-            select(func.sum(Booking.subtotal)).where(
-                Booking.owner_id == target_owner_id,
-                Booking.status.in_(["confirmed", "active", "approved"]),
-                Booking.end_date >= today_date
+        ongoing_rows = (
+            await db.execute(
+                select(Booking.subtotal, Booking.gps_fee_rate, Booking.gps_fee_amount).where(
+                    Booking.owner_id == target_owner_id,
+                    Booking.status.in_(["confirmed", "active", "approved"]),
+                    Booking.end_date >= today_date
+                )
             )
-        ) or 0.0
-        ongoing_pending = round(float(ongoing_subtotal) * 0.9, 2)
+        ).all()
+        ongoing_fin = aggregate_owner_bookings_financials(ongoing_rows, base_commission_rate=base_comm_rate)
+        ongoing_pending = ongoing_fin["net_earnings"]
         total_pending = round(pending_payouts + ongoing_pending, 2)
     else:
         next_payout_date_str = "Friday, 25 Sep"
         total_pending = 0.0
 
-    total_net_earnings = round(float(all_time_subtotal or 0.0) * 0.9, 2)
+    total_net_earnings = all_time_fin["net_earnings"]
     available_settlement = max(0.0, round(total_net_earnings - total_paid_payouts - pending_payouts, 2))
 
     # 10. Real Top Performing Items for Owner from DB (Ranked by highest earnings)
@@ -311,7 +345,8 @@ async def get_owner_stats(
                 Product.price_per_day,
                 Product.avg_rating,
                 func.count(Booking.id).label("rentals_count"),
-                func.coalesce(func.sum(Booking.subtotal), 0.0).label("gross_earned")
+                func.coalesce(func.sum(Booking.subtotal), 0.0).label("gross_earned"),
+                func.coalesce(func.sum(Booking.gps_fee_amount), 0.0).label("gps_fee_total"),
             )
             .outerjoin(
                 Booking,
@@ -334,11 +369,15 @@ async def get_owner_stats(
         )
         prod_rows = (await db.execute(stmt_top)).all()
 
-        for p_id, p_slug, p_title, p_daily_rate, p_rating, p_rentals_cnt, p_gross_earned in prod_rows:
+        for p_id, p_slug, p_title, p_daily_rate, p_rating, p_rentals_cnt, p_gross_earned, p_gps_fee_total in prod_rows:
             p_img = await db.scalar(
                 select(ProductImage.url).where(ProductImage.product_id == p_id).order_by(ProductImage.is_primary.desc()).limit(1)
             )
-            net_earned = round(float(p_gross_earned) * 0.9, 2)
+            net_earned = compute_booking_owner_net(
+                subtotal=float(p_gross_earned),
+                base_commission_rate=base_comm_rate,
+                gps_fee_amount=float(p_gps_fee_total or 0.0),
+            )["net_earnings"]
             top_performing_items.append({
                 "id": str(p_id),
                 "slug": p_slug,
@@ -353,6 +392,7 @@ async def get_owner_stats(
     return {
         "total_listings": products_count,
         "active_rentals": active_rentals,
+        "active_tracked_rentals": active_tracked_rentals,
         "monthly_earnings": round(monthly_earnings, 2),
         "pending_requests": pending_requests,
         "earnings_chart": earnings_chart,
@@ -369,24 +409,39 @@ async def get_owner_stats(
             "pending_amount": total_pending,
             "paid_amount": round(total_paid_payouts, 2),
             "total_earnings": total_net_earnings,
+            "gps_fees_deducted": all_time_fin["gps_fees"],
+            "gps_fee_rate": rates["gps_tracking_fee_rate"],
+            "effective_commission_rate": all_time_fin["effective_commission_rate"],
             "next_payout_date": next_payout_date_str,
             "connected_account": connected_account,
         },
         "top_performing_items": top_performing_items,
     }
 
+REVENUE_STATUSES = ["confirmed", "completed", "active", "approved"]
+
 @router.get("/admin-stats")
 async def get_admin_stats(
     range: str = Query("30D"),
     db: AsyncSession = Depends(get_db)
 ):
-    # Base counts
+    range_norm = range.upper() if range else "30D"
+
+    # Base platform all-time counts
     users_count = await db.scalar(select(func.count(User.id)))
     products_count = await db.scalar(select(func.count(Product.id)))
     bookings_count = await db.scalar(select(func.count(Booking.id)))
     
-    # User breakdown
-    owners_count = await db.scalar(select(func.count(User.id)).where(or_(User.is_owner == True, User.primary_role == "owner"))) or 0
+    # User breakdown - Query actual owner role from user_roles
+    owners_count = await db.scalar(
+        select(func.count(func.distinct(User.id)))
+        .join(user_roles, User.id == user_roles.c.user_id)
+        .join(Role, user_roles.c.role_id == Role.id)
+        .where(Role.name == "owner")
+    ) or 0
+    if owners_count == 0:
+        owners_count = await db.scalar(select(func.count(func.distinct(Product.owner_id)))) or 0
+
     customers_count = max(0, (users_count or 0) - owners_count)
     verified_users = await db.scalar(select(func.count(User.id)).where(User.identity_verification_status == "VERIFIED"))
     unverified_users = await db.scalar(select(func.count(User.id)).where(User.identity_verification_status != "VERIFIED"))
@@ -423,80 +478,110 @@ async def get_admin_stats(
     completed_bookings = await db.scalar(select(func.count(Booking.id)).where(Booking.status == "completed"))
     cancelled_bookings = await db.scalar(select(func.count(Booking.id)).where(Booking.status.in_(["cancelled", "rejected"])))
     
-    total_revenue = await db.scalar(
+    # All-time platform revenue & bookings
+    all_time_revenue_val = await db.scalar(
         select(func.sum(Booking.total_amount)).where(
-            Booking.status.in_(["confirmed", "completed", "active"])
+            Booking.status.in_(REVENUE_STATUSES)
         )
     )
+    all_time_revenue = float(all_time_revenue_val or 0)
+    all_time_bookings = int(bookings_count or 0)
 
-    # Dynamic time-range changes calculated directly from database
+    # Dynamic time-range calculations directly from database
     now = datetime.now(timezone.utc)
     days_map = {"7D": 7, "30D": 30, "3M": 90, "1Y": 365}
-    days = days_map.get(range.upper(), 30)
-    t_curr = now - timedelta(days=days)
-    t_prev = now - timedelta(days=days * 2)
 
-    curr_rev = await db.scalar(
-        select(func.sum(Booking.total_amount)).where(
-            Booking.created_at >= t_curr,
-            Booking.status.in_(["confirmed", "active", "completed"])
+    if range_norm in ["ALL", "ALL TIME"]:
+        curr_rev = all_time_revenue
+        curr_bkg = all_time_bookings
+        curr_usr = users_count or 0
+        curr_own = owners_count or 0
+        revenue_change = "+0.0%"
+        bookings_change = "+0.0%"
+        customers_change = "+0.0%"
+        owners_change = "+0.0%"
+    else:
+        days = days_map.get(range_norm, 30)
+        t_curr = now - timedelta(days=days)
+        t_prev = now - timedelta(days=days * 2)
+
+        curr_rev_val = await db.scalar(
+            select(func.sum(Booking.total_amount)).where(
+                Booking.created_at >= t_curr,
+                Booking.status.in_(REVENUE_STATUSES)
+            )
         )
-    ) or 0.0
-    prev_rev = await db.scalar(
-        select(func.sum(Booking.total_amount)).where(
-            Booking.created_at >= t_prev,
-            Booking.created_at < t_curr,
-            Booking.status.in_(["confirmed", "active", "completed"])
+        curr_rev = float(curr_rev_val or 0.0)
+
+        prev_rev_val = await db.scalar(
+            select(func.sum(Booking.total_amount)).where(
+                Booking.created_at >= t_prev,
+                Booking.created_at < t_curr,
+                Booking.status.in_(REVENUE_STATUSES)
+            )
         )
-    ) or 0.0
+        prev_rev = float(prev_rev_val or 0.0)
 
-    curr_bkg = await db.scalar(
-        select(func.count(Booking.id)).where(Booking.created_at >= t_curr)
-    ) or 0
-    prev_bkg = await db.scalar(
-        select(func.count(Booking.id)).where(Booking.created_at >= t_prev, Booking.created_at < t_curr)
-    ) or 0
+        curr_bkg = (await db.scalar(
+            select(func.count(Booking.id)).where(Booking.created_at >= t_curr)
+        )) or 0
+        prev_bkg = (await db.scalar(
+            select(func.count(Booking.id)).where(Booking.created_at >= t_prev, Booking.created_at < t_curr)
+        )) or 0
 
-    curr_usr = await db.scalar(
-        select(func.count(User.id)).where(User.created_at >= t_curr)
-    ) or 0
-    prev_usr = await db.scalar(
-        select(func.count(User.id)).where(User.created_at >= t_prev, User.created_at < t_curr)
-    ) or 0
+        curr_usr = (await db.scalar(
+            select(func.count(User.id)).where(User.created_at >= t_curr)
+        )) or 0
+        prev_usr = (await db.scalar(
+            select(func.count(User.id)).where(User.created_at >= t_prev, User.created_at < t_curr)
+        )) or 0
 
-    curr_own = await db.scalar(
-        select(func.count(User.id)).where(
-            User.created_at >= t_curr,
-            or_(User.is_owner == True, User.primary_role == "owner")
-        )
-    ) or 0
-    prev_own = await db.scalar(
-        select(func.count(User.id)).where(
-            User.created_at >= t_prev,
-            User.created_at < t_curr,
-            or_(User.is_owner == True, User.primary_role == "owner")
-        )
-    ) or 0
+        curr_own = (await db.scalar(
+            select(func.count(func.distinct(User.id)))
+            .join(user_roles, User.id == user_roles.c.user_id)
+            .join(Role, user_roles.c.role_id == Role.id)
+            .where(Role.name == "owner", User.created_at >= t_curr)
+        )) or 0
+        prev_own = (await db.scalar(
+            select(func.count(func.distinct(User.id)))
+            .join(user_roles, User.id == user_roles.c.user_id)
+            .join(Role, user_roles.c.role_id == Role.id)
+            .where(Role.name == "owner", User.created_at >= t_prev, User.created_at < t_curr)
+        )) or 0
 
-    def calc_pct(c, p):
-        if p == 0:
-            return "+100%" if c > 0 else "+0.0%"
-        pct = ((c - p) / p) * 100
-        return f"{'+' if pct >= 0 else ''}{pct:.1f}%"
+        def calc_pct(c, p):
+            if p == 0:
+                return "+100%" if c > 0 else "+0.0%"
+            pct = ((c - p) / p) * 100
+            return f"{'+' if pct >= 0 else ''}{pct:.1f}%"
 
-    revenue_change = calc_pct(float(curr_rev), float(prev_rev))
-    bookings_change = calc_pct(curr_bkg, prev_bkg)
-    customers_change = calc_pct(curr_usr, prev_usr)
-    owners_change = calc_pct(curr_own, prev_own)
+        revenue_change = calc_pct(float(curr_rev), float(prev_rev))
+        bookings_change = calc_pct(curr_bkg, prev_bkg)
+        customers_change = calc_pct(curr_usr, prev_usr)
+        owners_change = calc_pct(curr_own, prev_own)
+
+    display_rev = curr_rev if range_norm != "ALL" else all_time_revenue
+    display_bkg = curr_bkg if range_norm != "ALL" else all_time_bookings
+    display_usr = curr_usr if range_norm != "ALL" else customers_count
+    display_own = curr_own if range_norm != "ALL" else owners_count
 
     return {
+        "range": range_norm,
+        "total_revenue": display_rev,
+        "total_bookings": display_bkg,
+        "total_customers": display_usr,
+        "total_owners": display_own,
+        "period_revenue": curr_rev,
+        "period_bookings": curr_bkg,
+        "all_time_revenue": all_time_revenue,
+        "all_time_bookings": all_time_bookings,
+        "all_time_users": users_count or 0,
+        "all_time_owners": owners_count,
+        "all_time_customers": customers_count,
         "total_users": users_count or 0,
-        "total_customers": customers_count,
-        "total_owners": owners_count,
         "total_listings": products_count or 0,
-        "total_bookings": bookings_count or 0,
-        "total_revenue": float(total_revenue or 0),
-        "total_payouts": float(total_revenue or 0) * 0.9,
+        "total_payouts": display_rev * 0.9,
+        "all_time_payouts": all_time_revenue * 0.9,
         "revenue_change": revenue_change,
         "bookings_change": bookings_change,
         "customers_change": customers_change,
@@ -528,7 +613,10 @@ async def get_reports_overview(
     current_year = now.year
 
     # ── 1. Calculate Date Range Window ─────────────────────────────────────────
-    if range_type == "Today":
+    if range_type.upper() in ["ALL", "ALL TIME"]:
+        start_dt = datetime(2020, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+        end_dt = now
+    elif range_type == "Today":
         start_dt = datetime(now.year, now.month, now.day, 0, 0, 0, tzinfo=timezone.utc)
         end_dt = now
     elif range_type == "7D":
@@ -575,7 +663,7 @@ async def get_reports_overview(
         .join(Category, Product.category_id == Category.id)
         .where(
             *b_filter_clauses,
-            Booking.status.in_(["confirmed", "completed", "active"])
+            Booking.status.in_(REVENUE_STATUSES)
         )
     )
     total_revenue_val = await db.scalar(total_rev_q)
@@ -662,27 +750,34 @@ async def get_reports_overview(
             Category.name,
             Category.slug,
             func.count(Booking.id).label("b_count"),
-            func.sum(Booking.total_amount).label("b_rev")
+            func.sum(case((Booking.status.in_(REVENUE_STATUSES), Booking.total_amount), else_=0)).label("b_rev")
         )
         .join(Product, Product.category_id == Category.id, isouter=True)
         .join(Booking, and_(Booking.product_id == Product.id, *cat_b_subq_where), isouter=True)
         .where(*cat_filters)
         .group_by(Category.id, Category.name, Category.slug, Category.sort_order)
-        .order_by(Category.sort_order)
+        .order_by(func.count(Booking.id).desc())
         .limit(6)
     )
     cat_rows = (await db.execute(cat_stats_q)).all()
 
     top_categories_data = []
-    total_cat_rev = sum(float(r.b_rev or 0) for r in cat_rows) or 1
+    total_cat_rev = sum(float(r.b_rev or 0) for r in cat_rows)
+    total_cat_b = sum(int(r.b_count or 0) for r in cat_rows)
     for r in cat_rows:
         rev = float(r.b_rev or 0)
+        cnt = int(r.b_count or 0)
+        pct = 0
+        if total_cat_rev > 0:
+            pct = round((rev / total_cat_rev) * 100)
+        elif total_cat_b > 0:
+            pct = round((cnt / total_cat_b) * 100)
         top_categories_data.append({
             "name": r.name,
             "slug": r.slug,
-            "bookings": int(r.b_count or 0),
+            "bookings": cnt,
             "revenue": rev,
-            "percentage": round((rev / total_cat_rev) * 100) if total_cat_rev > 0 else 0
+            "percentage": pct
         })
 
     # ── 6. Identity Verification Overview (Filtered by Participants) ───────────
@@ -744,7 +839,7 @@ async def get_reports_overview(
             "icon": "calendar",
             "color": "text-blue-600 bg-blue-50"
         })
-        if b.status in ["confirmed", "active", "completed"]:
+        if b.status in REVENUE_STATUSES:
             recent_activity.append({
                 "type": "payment_received",
                 "title": "Payment received",
@@ -803,7 +898,7 @@ async def get_reports_overview(
         ]
         for label, h_start, h_end in slots:
             slot_b = [r for r in today_rows if h_start <= r.created_at.hour < h_end]
-            slot_rev = sum(float(r.total_amount) for r in slot_b if r.status in ["confirmed", "active", "completed"])
+            slot_rev = sum(float(r.total_amount) for r in slot_b if r.status in REVENUE_STATUSES)
             revenue_chart_data.append({
                 "date": label,
                 "revenue": float(slot_rev),
@@ -822,7 +917,7 @@ async def get_reports_overview(
             .join(Category, Product.category_id == Category.id)
             .where(
                 Booking.created_at >= start_7d,
-                Booking.status.in_(["confirmed", "active", "completed"]),
+                Booking.status.in_(REVENUE_STATUSES),
                 *([Product.city.ilike(f"%{location}%")] if has_loc else []),
                 *([or_(Category.name.ilike(f"%{category}%"), Category.slug.ilike(f"%{category}%"))] if has_cat else [])
             )
@@ -839,7 +934,8 @@ async def get_reports_overview(
                 "bookings": b_cnt
             })
 
-    elif range_type == "This Year":
+    elif range_type in ["This Year", "ALL", "ALL TIME"]:
+        year_filter = [func.extract("year", Booking.created_at) == current_year] if range_type == "This Year" else []
         year_res = await db.execute(
             select(
                 func.extract("month", Booking.created_at).label("m"),
@@ -849,8 +945,8 @@ async def get_reports_overview(
             .join(Product, Booking.product_id == Product.id)
             .join(Category, Product.category_id == Category.id)
             .where(
-                func.extract("year", Booking.created_at) == current_year,
-                Booking.status.in_(["confirmed", "active", "completed"]),
+                *year_filter,
+                Booking.status.in_(REVENUE_STATUSES),
                 *([Product.city.ilike(f"%{location}%")] if has_loc else []),
                 *([or_(Category.name.ilike(f"%{category}%"), Category.slug.ilike(f"%{category}%"))] if has_cat else [])
             )
@@ -880,7 +976,7 @@ async def get_reports_overview(
             .where(
                 Booking.created_at >= start_dt,
                 Booking.created_at <= end_dt,
-                Booking.status.in_(["confirmed", "active", "completed"]),
+                Booking.status.in_(REVENUE_STATUSES),
                 *([Product.city.ilike(f"%{location}%")] if has_loc else []),
                 *([or_(Category.name.ilike(f"%{category}%"), Category.slug.ilike(f"%{category}%"))] if has_cat else [])
             )
@@ -920,7 +1016,7 @@ async def get_reports_overview(
         .join(Category, Product.category_id == Category.id)
         .where(
             func.extract("year", Booking.created_at) == current_year,
-            Booking.status.in_(["confirmed", "active", "completed"]),
+            Booking.status.in_(REVENUE_STATUSES),
             *([Product.city.ilike(f"%{location}%")] if has_loc else []),
             *([or_(Category.name.ilike(f"%{category}%"), Category.slug.ilike(f"%{category}%"))] if has_cat else [])
         )
@@ -950,7 +1046,7 @@ async def get_reports_overview(
         .where(
             Booking.created_at >= prior_start,
             Booking.created_at < prior_end,
-            Booking.status.in_(["confirmed", "completed", "active"]),
+            Booking.status.in_(REVENUE_STATUSES),
             *([Product.city.ilike(f"%{location}%")] if has_loc else []),
             *([or_(Category.name.ilike(f"%{category}%"), Category.slug.ilike(f"%{category}%"))] if has_cat else [])
         )
@@ -983,6 +1079,12 @@ async def get_reports_overview(
         pct = ((curr - prev) / prev) * 100
         return f"{'+' if pct >= 0 else ''}{pct:.1f}%"
 
+    all_time_revenue_val = await db.scalar(
+        select(func.sum(Booking.total_amount)).where(Booking.status.in_(REVENUE_STATUSES))
+    )
+    all_time_revenue = float(all_time_revenue_val or 0)
+    all_time_bookings = (await db.scalar(select(func.count(Booking.id)))) or 0
+
     return {
         "kpi": {
             "total_revenue": total_revenue,
@@ -993,6 +1095,8 @@ async def get_reports_overview(
             "users_change": calc_delta(active_users_count, prior_users),
             "active_listings": active_listings,
             "listings_change": calc_delta(active_listings, prior_listings),
+            "all_time_revenue": all_time_revenue,
+            "all_time_bookings": all_time_bookings,
         },
         "booking_status": booking_status_data,
         "total_status_bookings": bookings_count,
@@ -1018,7 +1122,7 @@ async def get_revenue_chart(db: AsyncSession = Depends(get_db)):
             func.sum(Booking.total_amount).label("rev")
         ).where(
             Booking.created_at >= start_curr,
-            Booking.status.in_(["confirmed", "active", "completed"])
+            Booking.status.in_(REVENUE_STATUSES)
         ).group_by("dow")
     )
 
@@ -1029,7 +1133,7 @@ async def get_revenue_chart(db: AsyncSession = Depends(get_db)):
         ).where(
             Booking.created_at >= start_prev,
             Booking.created_at < start_curr,
-            Booking.status.in_(["confirmed", "active", "completed"])
+            Booking.status.in_(REVENUE_STATUSES)
         ).group_by("dow")
     )
 
@@ -1040,7 +1144,9 @@ async def get_revenue_chart(db: AsyncSession = Depends(get_db)):
     total_found = sum(curr_map.values()) + sum(prev_map.values())
     if total_found == 0:
         all_bookings = (await db.execute(
-            select(func.extract("dow", Booking.created_at).label("dow"), Booking.total_amount).limit(30)
+            select(func.extract("dow", Booking.created_at).label("dow"), Booking.total_amount)
+            .where(Booking.status.in_(REVENUE_STATUSES))
+            .limit(30)
         )).all()
         for b in all_bookings:
             if b.dow is not None and b.total_amount:
@@ -1064,13 +1170,26 @@ async def get_category_chart(db: AsyncSession = Depends(get_db)):
     cat_rows = (await db.execute(
         select(
             Category.name,
-            func.count(Product.id).label("cnt")
+            func.count(Booking.id).label("cnt")
         )
-        .outerjoin(Product, Product.category_id == Category.id)
+        .join(Product, Booking.product_id == Product.id)
+        .join(Category, Product.category_id == Category.id)
         .group_by(Category.id, Category.name)
-        .order_by(func.count(Product.id).desc())
+        .order_by(func.count(Booking.id).desc())
         .limit(6)
     )).all()
+
+    if not cat_rows:
+        cat_rows = (await db.execute(
+            select(
+                Category.name,
+                func.count(Product.id).label("cnt")
+            )
+            .outerjoin(Product, Product.category_id == Category.id)
+            .group_by(Category.id, Category.name)
+            .order_by(func.count(Product.id).desc())
+            .limit(6)
+        )).all()
 
     total_items = sum(r.cnt for r in cat_rows) or 1
     result = []

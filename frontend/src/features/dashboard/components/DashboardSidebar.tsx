@@ -8,7 +8,7 @@ import {
   MessageSquare, Bell, Tag, HelpCircle, Info, ChevronRight,
   SlidersHorizontal, CreditCard, Star, Settings, DollarSign, ChevronDown, Package, ShieldCheck,
   Store, ShoppingBag, Clock, Users, UserCheck, CheckCircle2, Sparkles, FileText,
-  Scale, BarChart3, LayoutTemplate, Megaphone, Shield, AlertTriangle
+  Scale, BarChart3, LayoutTemplate, Megaphone, Shield, AlertTriangle, Satellite
 } from "lucide-react";
 import { useAuthStore } from "@/features/auth/authStore";
 import apiClient from "@/lib/axios";
@@ -217,6 +217,7 @@ export function DashboardSidebar({
       href: "/messages",
       badge: unreadMessages > 0 ? unreadMessages : undefined,
     },
+    { icon: Satellite, label: "Live GPS Tracking", href: "/owner/tracking" },
     { icon: Settings, label: "Settings", href: "/profile" },
   ];
 

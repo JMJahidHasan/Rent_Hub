@@ -36,6 +36,11 @@ class Booking(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     bargain_status: Mapped[str | None] = mapped_column(String(20), nullable=True)  # PENDING, ACCEPTED, DECLINED
     bargain_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # ── GPS Tracking Protection Snapshot ──────────────────────────────────
+    gps_tracking_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    gps_fee_rate: Mapped[float] = mapped_column(Numeric(5, 2), default=0.0, server_default="0.0", nullable=False)
+    gps_fee_amount: Mapped[float] = mapped_column(Numeric(10, 2), default=0.0, server_default="0.0", nullable=False)
+
     product: Mapped["Product"] = relationship("Product")  # type: ignore
     renter: Mapped["User"] = relationship("User", foreign_keys=[renter_id])  # type: ignore
     owner: Mapped["User"] = relationship("User", foreign_keys=[owner_id])  # type: ignore

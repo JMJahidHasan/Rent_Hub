@@ -21,6 +21,9 @@ import {
   ArrowRight,
   Sparkles,
   Check,
+  Satellite,
+  Radio,
+  Info,
 } from "lucide-react";
 import apiClient from "@/lib/axios";
 import { useAuthStore } from "@/features/auth/authStore";
@@ -73,6 +76,10 @@ export default function AddListingPage() {
     area: "",
     delivery_option: "Pickup Only",
   });
+
+  // GPS tracking opt-in state
+  const [gpsEnabled, setGpsEnabled] = useState(false);
+  const [gpsGeofenceRadius, setGpsGeofenceRadius] = useState(10);
 
   useEffect(() => {
     apiClient.get("/cms/categories")
@@ -251,6 +258,8 @@ export default function AddListingPage() {
         owner_id: user?.id,
         status: "APPROVED",
         is_active: true,
+        gps_tracking_enabled: gpsEnabled,
+        gps_geofence_radius_km: gpsEnabled ? gpsGeofenceRadius : 10,
       };
 
       await apiClient.post("/products", payload);
@@ -822,6 +831,69 @@ export default function AddListingPage() {
                   </label>
                 </>
               )}
+            </div>
+          </div>
+
+          {/* GPS Tracking Protection Card */}
+          <div className={`mt-6 p-5 rounded-2xl border-2 transition-all duration-200 ${gpsEnabled ? "border-violet-400 bg-violet-50/60" : "border-slate-200 bg-slate-50/40"}`}>
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${gpsEnabled ? "bg-violet-100 text-violet-600" : "bg-slate-100 text-slate-400"}`}>
+                  <Satellite size={20} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    GPS Tracking Protection
+                    {gpsEnabled && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-violet-600 text-white">
+                        <Radio size={9} className="animate-pulse" /> ACTIVE
+                      </span>
+                    )}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5 max-w-sm">
+                    Enable simulated GPS tracking for this item. Renters see a&nbsp;
+                    <span className="font-semibold text-violet-700">GPS-Protected</span> trust badge and you can monitor location in real time.
+                    Adds <span className="font-black text-violet-700">+7% system fee</span> on your commission (total: 17%).
+                  </p>
+
+                  {gpsEnabled && (
+                    <div className="mt-3 space-y-2">
+                      <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wide block">
+                        Geofence Alert Radius — {gpsGeofenceRadius} km
+                      </label>
+                      <input
+                        type="range"
+                        min={5}
+                        max={50}
+                        step={5}
+                        value={gpsGeofenceRadius}
+                        onChange={(e) => setGpsGeofenceRadius(Number(e.target.value))}
+                        className="w-full accent-violet-600 h-1.5 rounded-full"
+                      />
+                      <div className="flex justify-between text-[10px] text-slate-400 font-medium">
+                        <span>5 km (Tight)</span>
+                        <span>25 km (City)</span>
+                        <span>50 km (Wide)</span>
+                      </div>
+                      <p className="text-[10px] text-slate-400 flex items-center gap-1 mt-1">
+                        <Info size={10} /> You receive an instant alert if the item leaves this radius.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Toggle */}
+              <button
+                type="button"
+                onClick={() => setGpsEnabled((v) => !v)}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${gpsEnabled ? "bg-violet-600" : "bg-slate-300"}`}
+                aria-label="Toggle GPS tracking"
+              >
+                <span
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition duration-200 ease-in-out ${gpsEnabled ? "translate-x-5" : "translate-x-0"}`}
+                />
+              </button>
             </div>
           </div>
 
