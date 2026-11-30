@@ -30,6 +30,8 @@ export type AssetCategory =
 export interface LatLng {
   lat: number;
   lng: number;
+  name?: string;
+  time?: string;
 }
 
 export interface BreadcrumbPoint extends LatLng {
