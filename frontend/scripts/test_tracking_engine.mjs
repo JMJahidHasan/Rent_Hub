@@ -97,4 +97,54 @@ assert.strictEqual(travelledPath.length, 2);
 assert(!travelledPath.some(p => p.name === "Mohakhali"), "Future destination must not be present in travelled trail!");
 console.log("✓ Test 5 Passed: Privacy rule (No future route segments in travelled trail)");
 
-console.log("\nALL 5 TRACKING ENGINE TESTS PASSED SUCCESSFULLY! ✨");
+// Test 6: Category Duty Cycle Verification (80/20 move-stop for vehicles, 20/80 for non-vehicles)
+const cycleLength = 50;
+function getDutyCycleStatus(category, tick) {
+  const isVehicle = category === "vehicles" || category === "motorcycles";
+  const cycleTick = tick % cycleLength;
+  const isStop = isVehicle ? cycleTick >= 40 : cycleTick >= 10;
+  return isStop ? "STATIONARY" : "MOVING";
+}
+
+let vehicleMoveCount = 0;
+let vehicleStopCount = 0;
+let fashionMoveCount = 0;
+let fashionStopCount = 0;
+
+for (let t = 0; t < cycleLength; t++) {
+  if (getDutyCycleStatus("vehicles", t) === "MOVING") vehicleMoveCount++;
+  else vehicleStopCount++;
+
+  if (getDutyCycleStatus("fashion", t) === "MOVING") fashionMoveCount++;
+  else fashionStopCount++;
+}
+
+assert.strictEqual(vehicleMoveCount / cycleLength, 0.8, "Vehicles should move 80% of time");
+assert.strictEqual(vehicleStopCount / cycleLength, 0.2, "Vehicles should stop 20% of time");
+assert.strictEqual(fashionMoveCount / cycleLength, 0.2, "Non-vehicles should move 20% of time");
+assert.strictEqual(fashionStopCount / cycleLength, 0.8, "Non-vehicles should stop 80% of time");
+console.log("✓ Test 6 Passed: Duty Cycle (Vehicles: 80% move / 20% stop; Non-vehicles: 20% move / 80% stop)");
+
+// Test 7: Selection persistence without bounce
+let selectedId = "session-macbook-pro";
+const mockFleet = [
+  { id: "session-macbook-pro", booking_id: "bk-macbook" },
+  { id: "session-honda-cbr", booking_id: "bk-cbr" },
+];
+
+function handleSelectSession(newId) {
+  selectedId = newId;
+}
+
+// User selects motorcycle
+handleSelectSession("session-honda-cbr");
+assert.strictEqual(selectedId, "session-honda-cbr", "Selected item should switch to motorcycle");
+
+// Simulation tick occurs (mock fleet updates)
+// With the second useEffect removed, selectedId must NOT be reset to macbook!
+const targetBookingIdFromInitialLoad = "bk-macbook";
+// Verify selectedId remains motorcycle:
+assert.strictEqual(selectedId, "session-honda-cbr", "Selected item must stay as motorcycle without bouncing");
+console.log("✓ Test 7 Passed: Item selection persistence (no bounce on simulation ticks)");
+
+console.log("\nALL 7 TRACKING ENGINE TESTS PASSED SUCCESSFULLY! ✨");

@@ -71,37 +71,53 @@ export default function TrackingSummary({ session }: TrackingSummaryProps) {
         <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border ${
           session.category === "fashion"
             ? "bg-violet-50 text-violet-600 border-violet-100"
+            : session.category === "cameras"
+            ? "bg-sky-50 text-sky-600 border-sky-100"
+            : session.category === "electronics"
+            ? "bg-emerald-50 text-emerald-600 border-emerald-100"
             : "bg-blue-50 text-blue-600 border-blue-100"
         }`}>
-          {session.category === "fashion" ? (
-            <ShieldCheck size={22} className="text-violet-600" />
+          {session.category === "fashion" || session.category === "cameras" || session.category === "electronics" ? (
+            <ShieldCheck size={22} className={session.category === "fashion" ? "text-violet-600" : session.category === "cameras" ? "text-sky-600" : "text-emerald-600"} />
           ) : (
             <Gauge size={22} className="text-blue-600" />
           )}
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            {session.category === "fashion" ? "Security & Status" : "Speed"}
+            {session.category === "vehicles" || session.category === "motorcycles"
+              ? "Speed"
+              : "Transit & Security"}
           </p>
           <p className="text-xl font-black text-slate-900 mt-0.5 truncate">
             {session.category === "fashion"
               ? session.speed_kmh > 0
                 ? "Courier In Transit"
                 : "Stationary at Venue"
+              : session.category === "cameras"
+              ? session.speed_kmh > 0
+                ? "Shoot Relocation"
+                : "Stationary in Studio"
+              : session.category === "electronics"
+              ? session.speed_kmh > 0
+                ? "Courier In Transit"
+                : "Stationary at Desk"
               : session.speed_kmh > 0
               ? `${Math.round(session.speed_kmh)} km/h`
               : "0 km/h"}
           </p>
           <p className="text-[11px] font-bold text-slate-500 truncate mt-0.5">
-            {session.category === "fashion"
-              ? "Tamper Seal Intact · Safe Zone"
-              : session.movement_status === "MOVING"
-              ? `Heading ${session.heading_cardinal} (${Math.round(session.heading_deg)}°)`
-              : session.movement_status === "STATIONARY"
-              ? `Stationary · ${session.stationary_duration_seconds > 0 ? `${Math.round(session.stationary_duration_seconds / 60)}m` : "Parked"}`
-              : session.movement_status === "GPS_SIGNAL_LOST"
+            {session.movement_status === "GPS_SIGNAL_LOST"
               ? "GPS Signal Lost"
-              : "Paused"}
+              : session.movement_status === "PAUSED"
+              ? "Simulation Paused"
+              : session.category === "vehicles" || session.category === "motorcycles"
+              ? session.movement_status === "MOVING"
+                ? `Heading ${session.heading_cardinal} (${Math.round(session.heading_deg)}°)`
+                : `Stationary / Parked · ${Math.round(session.stationary_duration_seconds / 60)}m`
+              : session.speed_kmh > 0
+              ? `In Transit (${Math.round(session.speed_kmh)} km/h) · Safe Zone`
+              : `Stationary · ${session.stationary_duration_seconds > 0 ? `${Math.round(session.stationary_duration_seconds / 60)}m · Safe Zone` : "Verified Safe Zone"}`}
           </p>
         </div>
       </div>
@@ -110,17 +126,33 @@ export default function TrackingSummary({ session }: TrackingSummaryProps) {
       <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex items-center justify-between gap-3 hover:shadow-sm transition-shadow">
         <div className="min-w-0 flex-1">
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            {session.category === "fashion" ? "Venue Geofence" : "Geofence Safe Zone"}
+            {session.category === "fashion"
+              ? "Venue Geofence"
+              : session.category === "cameras"
+              ? "Studio Geofence"
+              : session.category === "electronics"
+              ? "Workstation Geofence"
+              : "Geofence Safe Zone"}
           </p>
           <div className="flex items-center gap-1.5 mt-0.5">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <p className="text-lg font-black text-slate-900 truncate">
-              {session.category === "fashion" ? "Inside Venue" : "Inside Safe Zone"}
+              {session.category === "fashion"
+                ? "Inside Venue"
+                : session.category === "cameras"
+                ? "Inside Studio"
+                : session.category === "electronics"
+                ? "Inside Workstation"
+                : "Inside Safe Zone"}
             </p>
           </div>
           <p className="text-[11px] font-medium text-slate-500 mt-0.5 truncate">
             {session.category === "fashion"
               ? "White Hall Venue · 0 Perimeter Breaches"
+              : session.category === "cameras"
+              ? "Studio 9 Soundstage · Verified Safe"
+              : session.category === "electronics"
+              ? "Silicon Tower · Verified Safe Desk"
               : `${session.distance_travelled_km.toFixed(1)} km travelled · Authorized Area`}
           </p>
         </div>
