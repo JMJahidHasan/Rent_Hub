@@ -16,6 +16,9 @@ import {
   Info,
   ShieldCheck,
   Radio,
+  BatteryCharging,
+  Package,
+  Lock,
 } from "lucide-react";
 import { TrackingSessionItem } from "../types/tracking";
 
@@ -140,58 +143,111 @@ export default function TrackingItemDetails({
             </div>
           </div>
 
-          {/* Speed & Heading Row */}
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <div className="flex items-center gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-              <Gauge size={14} className="text-blue-500 shrink-0" />
-              <div className="min-w-0">
-                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Speed</span>
-                <span className="text-xs font-black text-slate-900">
-                  {session.speed_kmh > 0 ? `${Math.round(session.speed_kmh)} km/h` : "0 km/h"}
-                </span>
-              </div>
-            </div>
+          {/* Category-Specific Telemetry Rows */}
+          {session.category === "fashion" ? (
+            <>
+              {/* Row 1: Tag & Battery */}
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="flex items-center gap-2 text-xs bg-violet-50/50 p-2.5 rounded-xl border border-violet-100">
+                  <Lock size={14} className="text-violet-600 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Security Tag</span>
+                    <span className="text-xs font-black text-slate-900 truncate block">
+                      Discreet Micro Tag
+                    </span>
+                  </div>
+                </div>
 
-            <div className="flex items-center gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-              <Compass size={14} className="text-indigo-500 shrink-0" />
-              <div className="min-w-0">
-                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Direction</span>
-                <span className="text-xs font-black text-slate-900">
-                  {session.heading_cardinal} ({Math.round(session.heading_deg)}°)
-                </span>
+                <div className="flex items-center gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                  <BatteryCharging size={14} className="text-emerald-500 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Tag Battery</span>
+                    <span className="text-xs font-black text-slate-900 truncate block">
+                      {session.battery_pct}% · CR2032 1-Yr
+                    </span>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
 
-          {/* Distance & Status Row */}
-          <div className="grid grid-cols-2 gap-2">
-            <div className="flex items-center gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-              <ShieldCheck size={14} className="text-emerald-500 shrink-0" />
-              <div className="min-w-0">
-                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Distance</span>
-                <span className="text-xs font-black text-slate-900">
-                  {session.distance_travelled_km.toFixed(1)} km
-                </span>
-              </div>
-            </div>
+              {/* Row 2: Transit Status & Geofence Safe Zone */}
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex items-center gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                  <Package size={14} className="text-blue-500 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Transit Mode</span>
+                    <span className="text-xs font-black text-slate-900 truncate block">
+                      {session.speed_kmh > 0 ? "Courier In Transit" : "At Event Venue"}
+                    </span>
+                  </div>
+                </div>
 
-            <div className="flex items-center gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-              <Radio size={14} className="text-violet-500 shrink-0" />
-              <div className="min-w-0">
-                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Signal</span>
-                <span className="text-xs font-black text-emerald-600">
-                  {session.signal_status === "LOST" ? "Offline" : "4G / GPS Locked"}
-                </span>
+                <div className="flex items-center gap-2 text-xs bg-emerald-50/60 p-2.5 rounded-xl border border-emerald-100">
+                  <ShieldCheck size={14} className="text-emerald-600 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Geofence</span>
+                    <span className="text-xs font-black text-emerald-700 truncate block">
+                      Venue Safe Zone
+                    </span>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+            </>
+          ) : (
+            <>
+              {/* Speed & Heading Row for Vehicles */}
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="flex items-center gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                  <Gauge size={14} className="text-blue-500 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Speed</span>
+                    <span className="text-xs font-black text-slate-900">
+                      {session.speed_kmh > 0 ? `${Math.round(session.speed_kmh)} km/h` : "0 km/h"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                  <Compass size={14} className="text-indigo-500 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Direction</span>
+                    <span className="text-xs font-black text-slate-900">
+                      {session.heading_cardinal} ({Math.round(session.heading_deg)}°)
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Distance & Status Row */}
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex items-center gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                  <ShieldCheck size={14} className="text-emerald-500 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Distance</span>
+                    <span className="text-xs font-black text-slate-900">
+                      {session.distance_travelled_km.toFixed(1)} km
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                  <Radio size={14} className="text-violet-500 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Signal</span>
+                    <span className="text-xs font-black text-emerald-600">
+                      {session.signal_status === "LOST" ? "Offline" : "4G / GPS Locked"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
 
           {/* Stationary Timer if stopped */}
           {session.movement_status === "STATIONARY" && session.stationary_duration_seconds > 0 && (
             <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-900 flex items-center justify-between text-xs">
               <span className="font-bold flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
-                Stationary Timer
+                {session.category === "fashion" ? "Stationary at Venue" : "Stationary Timer"}
               </span>
               <span className="font-black font-mono">
                 {Math.floor(session.stationary_duration_seconds / 60)}m {session.stationary_duration_seconds % 60}s
@@ -246,7 +302,9 @@ export default function TrackingItemDetails({
       <div className="p-3 bg-violet-50/70 rounded-2xl border border-violet-100 text-xs text-violet-900 flex items-start gap-2">
         <Info size={15} className="text-violet-600 shrink-0 mt-0.5" />
         <p className="text-[11px] leading-relaxed text-slate-600">
-          You can monitor your item's current location and movement in real-time. Destination and customer journey details are private and not tracked.
+          {session.category === "fashion"
+            ? "Your luxury apparel is tracked via a discreet, stitched micro-tag. Venue safe-zones and tamper seals are continuously verified in real time."
+            : "You can monitor your item's current location and movement in real-time. Destination and customer journey details are private and not tracked."}
         </p>
       </div>
     </div>

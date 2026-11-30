@@ -147,6 +147,7 @@ export interface ITrackingProvider {
   setScenario(sessionId: string, scenarioId: string): Promise<void>;
   getCurrentSession(sessionId: string): TrackingSessionItem | null;
   getAllSessions(): TrackingSessionItem[];
+  registerSession?(item: TrackingSessionItem): void;
   subscribe(callback: (payload: NormalizedTelemetryPayload) => void): () => void;
   destroy(): void;
 }

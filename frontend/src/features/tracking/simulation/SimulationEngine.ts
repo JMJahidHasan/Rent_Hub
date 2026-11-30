@@ -19,6 +19,7 @@ import {
   haversineKm,
   interpolateLatLng,
 } from "./DistanceCalculator";
+import { resolveDynamicMapLocation } from "./demoLocations";
 import { MovementDetector } from "./MovementDetector";
 
 type ListenerCallback = (payload: NormalizedTelemetryPayload) => void;
@@ -146,6 +147,13 @@ export class SimulationEngine {
         session.heading_deg = heading;
         session.heading_cardinal = cardinal;
 
+        // Dynamically resolve real-time road / landmark location from current map coordinates!
+        session.current_location_name = resolveDynamicMapLocation(
+          interp.lat,
+          interp.lng,
+          newFraction < 0.5 ? curWp.name : nextWp.name
+        );
+
         // Dynamic speed with realistic minor jitter
         const baseSpeed = nextWp.speed_kmh ?? scenario.default_speed_kmh;
         session.speed_kmh = baseSpeed > 0 ? Math.max(12, baseSpeed + (Math.random() * 4 - 2)) : 0;
@@ -175,7 +183,7 @@ export class SimulationEngine {
 
         session.current_lat = nextWp.lat;
         session.current_lng = nextWp.lng;
-        session.current_location_name = nextWp.name;
+        session.current_location_name = resolveDynamicMapLocation(nextWp.lat, nextWp.lng, nextWp.name);
         session.travelled_path.push({ lat: nextWp.lat, lng: nextWp.lng });
 
         // Add milestone checkpoint to timeline if appropriate
@@ -330,6 +338,27 @@ export class SimulationEngine {
 
     session.scenario_id = scenarioId;
     this.reset(sessionId);
+  }
+
+  public registerSession(item: TrackingSessionItem) {
+    if (!this.sessions.has(item.id)) {
+      this.sessions.set(item.id, { ...item });
+      this.isRunning.set(item.id, item.category === "vehicles" || item.category === "motorcycles");
+      this.waypointIndices.set(item.id, 0);
+      this.subStepFractions.set(item.id, 0);
+      this.speedMultipliers.set(item.id, 1);
+      this.movementModes.set(item.id, "realistic");
+      this.stopHoldTicks.set(item.id, 0);
+      this.stationaryDurations.set(item.id, item.stationary_duration_seconds || 0);
+    } else {
+      // Update metadata if needed
+      const existing = this.sessions.get(item.id)!;
+      existing.product_title = item.product_title || existing.product_title;
+      existing.product_image = item.product_image || existing.product_image;
+      existing.renter_name = item.renter_name || existing.renter_name;
+      existing.rental_period = item.rental_period || existing.rental_period;
+      existing.booking_id = item.booking_id || existing.booking_id;
+    }
   }
 
   public getSession(sessionId: string): TrackingSessionItem | null {

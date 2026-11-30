@@ -16,6 +16,7 @@ import {
 
 import { SimulationTrackingProvider } from "@/features/tracking/providers/SimulationTrackingProvider";
 import { TrackingSessionItem, LatLng } from "@/features/tracking/types/tracking";
+import apiClient from "@/lib/axios";
 import TrackingSummary from "@/features/tracking/components/TrackingSummary";
 import TrackingMap from "@/features/tracking/components/TrackingMap";
 import TrackingItemDetails from "@/features/tracking/components/TrackingItemDetails";
@@ -27,6 +28,8 @@ function OwnerGpsTrackingContent() {
   const { user } = useAuthStore();
   const searchParams = useSearchParams();
   const targetBookingId = searchParams.get("booking_id");
+  const targetCategory = searchParams.get("category");
+  const targetTitle = searchParams.get("title");
 
   const providerRef = useRef<SimulationTrackingProvider | null>(null);
   if (!providerRef.current) {
@@ -76,13 +79,73 @@ function OwnerGpsTrackingContent() {
     };
   }, [provider]);
 
-  // Handle URL query target
+  // Handle URL query target & dynamic category matching
   useEffect(() => {
-    if (targetBookingId) {
-      const match = fleet.find((s) => s.booking_id === targetBookingId || s.id === targetBookingId);
-      if (match) setSelectedId(match.id);
+    if (!targetBookingId && !targetCategory && !targetTitle) return;
+
+    // 1. Direct match by booking_id or id in current fleet
+    const match = fleet.find((s) => s.booking_id === targetBookingId || s.id === targetBookingId);
+    if (match) {
+      setSelectedId(match.id);
+      return;
     }
-  }, [targetBookingId, fleet]);
+
+    // 2. Check if this is a fashion booking (via param or title keywords)
+    const isFashion =
+      targetCategory === "fashion" ||
+      (targetTitle &&
+        (targetTitle.toLowerCase().includes("lehenga") ||
+          targetTitle.toLowerCase().includes("saree") ||
+          targetTitle.toLowerCase().includes("dress") ||
+          targetTitle.toLowerCase().includes("bridal") ||
+          targetTitle.toLowerCase().includes("fashion") ||
+          targetTitle.toLowerCase().includes("apparel")));
+
+    if (isFashion) {
+      const fashionSession = fleet.find((s) => s.category === "fashion") || fleet[3];
+      if (fashionSession) {
+        if (targetBookingId) fashionSession.booking_id = targetBookingId;
+        if (targetTitle) fashionSession.product_title = targetTitle;
+        setSelectedId(fashionSession.id);
+        return;
+      }
+    }
+
+    // 3. Try fetching the real booking from API to dynamically link it
+    if (targetBookingId) {
+      apiClient
+        .get(`/bookings/${targetBookingId}`)
+        .then((res) => {
+          const b = res.data;
+          if (!b) return;
+          const p = b.product;
+          const pTitle = (p?.title || "").toLowerCase();
+          const pIsFashion =
+            pTitle.includes("lehenga") ||
+            pTitle.includes("saree") ||
+            pTitle.includes("dress") ||
+            pTitle.includes("bridal") ||
+            pTitle.includes("fashion") ||
+            pTitle.includes("apparel");
+
+          const matchingSession = fleet.find((s) =>
+            pIsFashion ? s.category === "fashion" : s.category === "vehicles"
+          );
+
+          if (matchingSession) {
+            matchingSession.booking_id = targetBookingId;
+            if (p?.title) matchingSession.product_title = p.title;
+            if (p?.image_url) matchingSession.product_image = p.image_url;
+            if (b.renter) matchingSession.renter_name = `${b.renter.first_name} ${b.renter.last_name}`;
+            if (b.start_date && b.end_date) matchingSession.rental_period = `${b.start_date} – ${b.end_date}`;
+            setSelectedId(matchingSession.id);
+          }
+        })
+        .catch(() => {
+          // Fallback gracefully
+        });
+    }
+  }, [targetBookingId, targetCategory, targetTitle, fleet]);
 
   // Control handlers
   const handleTogglePlay = () => {
@@ -159,6 +222,52 @@ function OwnerGpsTrackingContent() {
               <span>Sep 25 - Oct 2, 2026</span>
             </div>
           </div>
+        </div>
+
+        {/* ── Fleet Item Switcher Pill Bar ── */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 max-w-full scrollbar-thin">
+          <span className="text-xs font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1">
+            Tracked Fleet:
+          </span>
+          {fleet.map((item) => {
+            const isSelected = item.id === selectedId;
+            const categoryEmoji =
+              item.category === "fashion"
+                ? "👗"
+                : item.category === "motorcycles"
+                ? "🏍️"
+                : item.category === "cameras"
+                ? "📸"
+                : item.category === "electronics"
+                ? "💻"
+                : "🚗";
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setCustomTrailScrub(undefined);
+                  setSelectedId(item.id);
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-black shrink-0 flex items-center gap-2 border transition-all cursor-pointer ${
+                  isSelected
+                    ? "bg-violet-600 text-white border-violet-600 shadow-sm shadow-violet-200"
+                    : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+                }`}
+              >
+                <span className="text-sm">{categoryEmoji}</span>
+                <span className="max-w-[150px] truncate">{item.product_title}</span>
+                <span
+                  className={`text-[9px] px-1.5 py-0.5 rounded-md font-extrabold uppercase ${
+                    isSelected ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+                  }`}
+                >
+                  {item.category === "fashion" ? "Fashion" : item.category === "motorcycles" ? "Bike" : "Vehicle"}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {/* ── Top Summary Metric Cards (4 Cards) ── */}

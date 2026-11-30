@@ -1,8 +1,25 @@
 "use client";
 
 import React from "react";
-import { Car, MapPin, CheckCircle, Clock, Navigation } from "lucide-react";
+import { Car, Bike, Camera, Shirt, Laptop, Package, MapPin, CheckCircle, Clock, Navigation } from "lucide-react";
 import { TimelineCheckpoint } from "../types/tracking";
+
+function renderCategoryTimelineIcon(cat: string) {
+  switch (cat) {
+    case "fashion":
+      return <Shirt size={16} />;
+    case "motorcycles":
+      return <Bike size={16} />;
+    case "cameras":
+      return <Camera size={16} />;
+    case "electronics":
+      return <Laptop size={16} />;
+    case "vehicles":
+      return <Car size={16} />;
+    default:
+      return <Package size={16} />;
+  }
+}
 
 interface MovementTimelineProps {
   checkpoints: TimelineCheckpoint[];
@@ -75,7 +92,7 @@ export default function MovementTimeline({
                   }`}
                 >
                   {isCurrent ? (
-                    <Car size={16} />
+                    renderCategoryTimelineIcon(category)
                   ) : idx === 0 ? (
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                   ) : (

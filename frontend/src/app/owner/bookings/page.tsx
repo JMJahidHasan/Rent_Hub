@@ -20,15 +20,55 @@ type FilterTab = "all" | "pending" | "approved" | "rejected" | "expired";
 
 function getCategoryIcon(catName: string = "") {
   const lower = catName.toLowerCase();
-  if (lower.includes("vehicle") || lower.includes("car")) return <CarFront size={14} className="text-indigo-600" />;
-  if (lower.includes("camera")) return <Camera size={14} className="text-indigo-600" />;
-  if (lower.includes("electronic") || lower.includes("laptop")) return <Monitor size={14} className="text-indigo-600" />;
+  if (lower.includes("vehicle") || lower.includes("car") || lower.includes("bmw") || lower.includes("premio")) return <CarFront size={14} className="text-indigo-600" />;
+  if (lower.includes("camera") || lower.includes("lens") || lower.includes("sony")) return <Camera size={14} className="text-indigo-600" />;
+  if (lower.includes("electronic") || lower.includes("laptop") || lower.includes("macbook")) return <Monitor size={14} className="text-indigo-600" />;
   if (lower.includes("apartment") || lower.includes("flat")) return <Building size={14} className="text-indigo-600" />;
   if (lower.includes("sport")) return <Trophy size={14} className="text-indigo-600" />;
-  if (lower.includes("fash") || lower.includes("cloth") || lower.includes("wear") || lower.includes("dress") || lower.includes("lehenga")) {
-    return <Shirt size={14} className="text-indigo-600" />;
+  if (lower.includes("fash") || lower.includes("cloth") || lower.includes("wear") || lower.includes("dress") || lower.includes("lehenga") || lower.includes("bridal") || lower.includes("saree") || lower.includes("panjabi")) {
+    return <Shirt size={14} className="text-violet-600" />;
   }
   return <Package size={14} className="text-indigo-600" />;
+}
+
+function getDisplayCategory(product?: { category?: string; title?: string }) {
+  if (product?.category && product.category !== "Vehicle") return product.category;
+  const title = (product?.title || "").toLowerCase();
+  if (
+    title.includes("lehenga") ||
+    title.includes("saree") ||
+    title.includes("dress") ||
+    title.includes("gown") ||
+    title.includes("panjabi") ||
+    title.includes("fashion") ||
+    title.includes("apparel") ||
+    title.includes("cloth") ||
+    title.includes("bridal")
+  ) {
+    return "Fashion & Apparel";
+  }
+  if (title.includes("cbr") || title.includes("bike") || title.includes("motorcycle") || title.includes("scooter") || title.includes("yamaha") || title.includes("gixxer")) {
+    return "Motorcycle";
+  }
+  if (title.includes("camera") || title.includes("sony") || title.includes("canon") || title.includes("lens") || title.includes("dslr")) {
+    return "Cameras & Lenses";
+  }
+  if (title.includes("macbook") || title.includes("laptop") || title.includes("ipad") || title.includes("ps5") || title.includes("console")) {
+    return "Electronics";
+  }
+  if (title.includes("car") || title.includes("bmw") || title.includes("premio") || title.includes("axio") || title.includes("prado") || title.includes("sedan") || title.includes("suv") || title.includes("toyota")) {
+    return "Vehicle";
+  }
+  return product?.category || "Asset";
+}
+
+function getCategorySlug(product?: { category?: string; title?: string }): string {
+  const cat = getDisplayCategory(product).toLowerCase();
+  if (cat.includes("fashion") || cat.includes("apparel")) return "fashion";
+  if (cat.includes("motorcycle") || cat.includes("bike")) return "motorcycles";
+  if (cat.includes("camera")) return "cameras";
+  if (cat.includes("electronic") || cat.includes("laptop")) return "electronics";
+  return "vehicles";
 }
 
 import { useAuthStore } from "@/features/auth/authStore";
@@ -286,7 +326,7 @@ function BookingRequestsPageContent() {
                             {b.product?.title || "Toyota Axio 2018"}
                           </h3>
                           <p className="text-[11px] text-slate-400 font-medium">
-                            {b.product?.category || "Vehicle"}
+                            {getDisplayCategory(b.product)}
                           </p>
 
                           {/* Bargain Offer Summary Pill */}
@@ -383,7 +423,7 @@ function BookingRequestsPageContent() {
                           <div className="mt-1 flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                             {b.gps_tracking_enabled ? (
                               <Link
-                                href={`/owner/tracking?booking_id=${b.id}`}
+                                href={`/owner/tracking?booking_id=${b.id}&category=${getCategorySlug(b.product)}&title=${encodeURIComponent(b.product?.title || "")}`}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl text-xs font-bold shadow-xs transition-all"
                               >
                                 <Satellite size={12} /> Track Live GPS
@@ -438,7 +478,7 @@ function BookingRequestsPageContent() {
                     {selectedBooking.product?.title || "Toyota Axio 2018"}
                   </h3>
                   <p className="text-[10px] text-slate-400 font-medium">
-                    {selectedBooking.product?.category || "Vehicle"}
+                    {getDisplayCategory(selectedBooking.product)}
                   </p>
                   <p className="text-[10px] text-slate-500 flex items-center gap-0.5 mt-0.5">
                     <MapPin size={10} /> {selectedBooking.product?.city || "Dhanmondi, Dhaka"}
@@ -551,7 +591,7 @@ function BookingRequestsPageContent() {
                     </div>
                     <div className="flex gap-2 pt-1">
                       <Link
-                        href={`/owner/tracking?booking_id=${selectedBooking.id}`}
+                        href={`/owner/tracking?booking_id=${selectedBooking.id}&category=${getCategorySlug(selectedBooking.product)}&title=${encodeURIComponent(selectedBooking.product?.title || "")}`}
                         className="flex-1 py-2.5 bg-violet-600 hover:bg-violet-700 active:scale-95 text-white font-extrabold text-xs rounded-xl shadow-md shadow-violet-200 transition-all flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <Satellite size={14} /> Open Live GPS Tracking
@@ -673,7 +713,7 @@ function BookingRequestsPageContent() {
                     <span className="text-[10px] font-semibold text-emerald-600">Ready for pickup/handover</span>
                   </div>
                   <Link
-                    href={`/owner/tracking?booking_id=${selectedBooking.id}`}
+                    href={`/owner/tracking?booking_id=${selectedBooking.id}&category=${getCategorySlug(selectedBooking.product)}&title=${encodeURIComponent(selectedBooking.product?.title || "")}`}
                     className="w-full py-2.5 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 active:scale-95 text-white font-extrabold text-xs rounded-xl shadow-md shadow-violet-200 transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Satellite size={14} /> Open Live GPS Tracking Portal
