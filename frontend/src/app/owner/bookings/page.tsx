@@ -47,7 +47,17 @@ function getDisplayCategory(product?: { category?: string; title?: string }) {
   ) {
     return "Fashion & Apparel";
   }
-  if (title.includes("cbr") || title.includes("bike") || title.includes("motorcycle") || title.includes("scooter") || title.includes("yamaha") || title.includes("gixxer")) {
+  if (
+    title.includes("cbr") ||
+    title.includes("cb150") ||
+    title.includes("bike") ||
+    title.includes("motorcycle") ||
+    title.includes("scooter") ||
+    title.includes("yamaha") ||
+    title.includes("gixxer") ||
+    title.includes("racer") ||
+    title.includes("streetster")
+  ) {
     return "Motorcycle";
   }
   if (title.includes("camera") || title.includes("sony") || title.includes("canon") || title.includes("lens") || title.includes("dslr")) {
