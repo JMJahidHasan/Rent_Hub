@@ -2,7 +2,7 @@
 
 import React from "react";
 import Image from "next/image";
-import { MapPin, Gauge, Activity, Radio } from "lucide-react";
+import { MapPin, Gauge, Activity, Radio, ShieldCheck } from "lucide-react";
 import { TrackingSessionItem } from "../types/tracking";
 
 interface TrackingSummaryProps {
@@ -66,18 +66,36 @@ export default function TrackingSummary({ session }: TrackingSummaryProps) {
         </div>
       </div>
 
-      {/* 3. Speed Card */}
+      {/* 3. Speed / Security Status Card */}
       <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex items-center gap-3.5 hover:shadow-sm transition-shadow">
-        <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
-          <Gauge size={22} className="text-blue-600" />
+        <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border ${
+          session.category === "fashion"
+            ? "bg-violet-50 text-violet-600 border-violet-100"
+            : "bg-blue-50 text-blue-600 border-blue-100"
+        }`}>
+          {session.category === "fashion" ? (
+            <ShieldCheck size={22} className="text-violet-600" />
+          ) : (
+            <Gauge size={22} className="text-blue-600" />
+          )}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Speed</p>
-          <p className="text-xl font-black text-slate-900 mt-0.5">
-            {session.speed_kmh > 0 ? `${Math.round(session.speed_kmh)} km/h` : "0 km/h"}
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            {session.category === "fashion" ? "Security & Status" : "Speed"}
+          </p>
+          <p className="text-xl font-black text-slate-900 mt-0.5 truncate">
+            {session.category === "fashion"
+              ? session.speed_kmh > 0
+                ? "Courier In Transit"
+                : "Stationary at Venue"
+              : session.speed_kmh > 0
+              ? `${Math.round(session.speed_kmh)} km/h`
+              : "0 km/h"}
           </p>
           <p className="text-[11px] font-bold text-slate-500 truncate mt-0.5">
-            {session.movement_status === "MOVING"
+            {session.category === "fashion"
+              ? "Tamper Seal Intact · Safe Zone"
+              : session.movement_status === "MOVING"
               ? `Heading ${session.heading_cardinal} (${Math.round(session.heading_deg)}°)`
               : session.movement_status === "STATIONARY"
               ? `Stationary · ${session.stationary_duration_seconds > 0 ? `${Math.round(session.stationary_duration_seconds / 60)}m` : "Parked"}`

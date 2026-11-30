@@ -193,21 +193,45 @@ export default function TrackingMap({
       if (currentMarkerRef.current) currentMarkerRef.current.remove();
 
       const categoryEmoji = getCategoryIcon(session.category);
+      const isVehicleOrBike = session.category === "vehicles" || session.category === "motorcycles";
+      const isFashion = session.category === "fashion";
       const isMoving = session.movement_status === "MOVING";
-      const markerStatusText = isMoving
-        ? `Moving · ${Math.round(session.speed_kmh)} km/h`
-        : session.movement_status === "STATIONARY"
-        ? `Stationary · ${Math.round(session.stationary_duration_seconds / 60)}m`
-        : session.movement_status === "GPS_SIGNAL_LOST"
-        ? "Signal Lost (Last Known)"
-        : "Paused";
+
+      let markerStatusText = "";
+      if (isFashion) {
+        markerStatusText = isMoving
+          ? `In Transit (Courier Delivery) · ${Math.round(session.speed_kmh)} km/h`
+          : `At Event Venue · Safe Zone`;
+      } else if (isVehicleOrBike) {
+        markerStatusText = isMoving
+          ? `Moving · ${Math.round(session.speed_kmh)} km/h`
+          : `Parked · ${Math.round(session.stationary_duration_seconds / 60)}m`;
+      } else {
+        markerStatusText = `Stationary at Studio · Tag Intact`;
+      }
+
+      if (session.movement_status === "GPS_SIGNAL_LOST") {
+        markerStatusText = "Signal Lost (Last Known)";
+      } else if (session.movement_status === "PAUSED") {
+        markerStatusText = "Paused";
+      }
+
+      const badgeGradient = isFashion
+        ? "from-violet-600 to-fuchsia-600 shadow-violet-500/40"
+        : session.category === "motorcycles"
+        ? "from-rose-600 to-red-600 shadow-rose-500/40"
+        : session.category === "cameras"
+        ? "from-sky-600 to-blue-600 shadow-sky-500/40"
+        : "from-blue-600 to-indigo-600 shadow-blue-500/40";
+
+      const rotationTransform = isVehicleOrBike && isMoving ? `transform: rotate(${session.heading_deg}deg);` : "";
 
       const currentHtml = `
         <div class="relative flex flex-col items-center select-none group">
           <!-- Pulse wave rings -->
           ${
             isMoving
-              ? `<div class="absolute -top-3 w-14 h-14 rounded-full bg-blue-500/25 animate-ping"></div>`
+              ? `<div class="absolute -top-3 w-14 h-14 rounded-full ${isFashion ? "bg-violet-500/25" : "bg-blue-500/25"} animate-ping"></div>`
               : ""
           }
           <!-- Floating status tooltip pill -->
@@ -223,8 +247,8 @@ export default function TrackingMap({
           </div>
 
           <!-- Main Vehicle / Asset Circle -->
-          <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 border-2 border-white shadow-xl shadow-blue-500/40 flex items-center justify-center text-xl text-white transition-transform duration-500"
-               style="transform: rotate(${isMoving ? session.heading_deg : 0}deg);">
+          <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr ${badgeGradient} border-2 border-white shadow-xl flex items-center justify-center text-xl text-white transition-transform duration-500"
+               style="${rotationTransform}">
             ${categoryEmoji}
           </div>
         </div>

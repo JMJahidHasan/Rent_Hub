@@ -70,6 +70,10 @@ export class SimulationTrackingProvider implements ITrackingProvider {
     return this.engine.getAllSessions();
   }
 
+  public registerSession(item: TrackingSessionItem): void {
+    this.engine.registerSession(item);
+  }
+
   public isRunning(sessionId: string): boolean {
     return this.engine.isSessionRunning(sessionId);
   }
