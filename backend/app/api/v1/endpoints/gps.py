@@ -39,6 +39,45 @@ from app.services.gps_simulator import step_session_once
 router = APIRouter()
 
 
+@router.get("/demo/scenarios")
+async def get_demo_scenarios():
+    """Returns available simulation scenarios for frontend testing and demo presentation."""
+    return {
+        "scenarios": [
+            {
+                "id": "city_transit",
+                "name": "Banani → Mohakhali Expressway Cruise",
+                "category": "vehicles",
+                "description": "Cruising along Kemal Ataturk Avenue & Mohakhali flyover corridor",
+            },
+            {
+                "id": "highway",
+                "name": "Uttara Airport Expressway",
+                "category": "vehicles",
+                "description": "High-speed highway transit along Airport Expressway",
+            },
+            {
+                "id": "stationary",
+                "name": "Stationary Studio / Venue",
+                "category": "cameras",
+                "description": "Stationary inside safe geofence zone",
+            },
+            {
+                "id": "dhanmondi_event",
+                "name": "Dhanmondi Event Stop & Resume",
+                "category": "fashion",
+                "description": "Transit to event hall, stationary reception halt, then resumption",
+            },
+            {
+                "id": "geofence_breach",
+                "name": "Corridor Exit & Alert",
+                "category": "vehicles",
+                "description": "Simulates asset exiting authorized zone",
+            },
+        ]
+    }
+
+
 def _is_admin(user: User) -> bool:
     return user.primary_role == "admin" or "admin" in (user.role_names or [])
 

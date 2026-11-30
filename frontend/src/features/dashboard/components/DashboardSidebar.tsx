@@ -8,7 +8,7 @@ import {
   MessageSquare, Bell, Tag, HelpCircle, Info, ChevronRight,
   SlidersHorizontal, CreditCard, Star, Settings, DollarSign, ChevronDown, Package, ShieldCheck,
   Store, ShoppingBag, Clock, Users, UserCheck, CheckCircle2, Sparkles, FileText,
-  Scale, BarChart3, LayoutTemplate, Megaphone, Shield, AlertTriangle, Satellite
+  Scale, BarChart3, LayoutTemplate, Megaphone, Shield, AlertTriangle, Satellite, PlusCircle
 } from "lucide-react";
 import { useAuthStore } from "@/features/auth/authStore";
 import apiClient from "@/lib/axios";
@@ -203,13 +203,22 @@ export function DashboardSidebar({
   const ownerNav: NavItem[] = [
     { icon: Home, label: "Dashboard", href: "/dashboard" },
     { icon: Package, label: "My Listings", href: "/listings" },
+    { icon: PlusCircle, label: "Add New Listing", href: "/products/new" },
     {
-      icon: FileText,
-      label: "Booking Requests",
+      icon: Calendar,
+      label: "Bookings",
       href: "/owner/bookings",
       badge: pendingBookings > 0 ? pendingBookings : undefined,
     },
-    { icon: CreditCard, label: "Earnings & Payouts", href: "/earnings" },
+    {
+      icon: MapPin,
+      label: "GPS Tracking",
+      href: "/owner/tracking",
+      badge: "Live",
+      badgeColor: "bg-emerald-500 text-white font-black text-[9px]",
+    },
+    { icon: DollarSign, label: "Earnings", href: "/earnings" },
+    { icon: CreditCard, label: "Payouts", href: "/payouts" },
     { icon: Star, label: "Reviews", href: "/reviews" },
     {
       icon: MessageSquare,
@@ -217,8 +226,8 @@ export function DashboardSidebar({
       href: "/messages",
       badge: unreadMessages > 0 ? unreadMessages : undefined,
     },
-    { icon: Satellite, label: "Live GPS Tracking", href: "/owner/tracking" },
     { icon: Settings, label: "Settings", href: "/profile" },
+    { icon: HelpCircle, label: "Help & Support", href: "/support" },
   ];
 
   // 3. Customer Navigation
@@ -403,7 +412,7 @@ export function DashboardSidebar({
                         <span>{item.label}</span>
                       </div>
                       {item.badge ? (
-                        <span className="bg-rose-500 text-white text-[10px] font-extrabold px-1.5 py-0.2 rounded-full">
+                        <span className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-full ${item.badgeColor || "bg-rose-500 text-white"}`}>
                           {item.badge}
                         </span>
                       ) : null}
@@ -432,7 +441,7 @@ export function DashboardSidebar({
                         <span>{item.label}</span>
                       </div>
                       {item.badge ? (
-                        <span className="bg-rose-500 text-white text-[10px] font-extrabold px-1.5 py-0.2 rounded-full">
+                        <span className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-full ${item.badgeColor || "bg-rose-500 text-white"}`}>
                           {item.badge}
                         </span>
                       ) : null}
