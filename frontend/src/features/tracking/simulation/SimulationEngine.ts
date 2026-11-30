@@ -29,6 +29,7 @@ export class SimulationEngine {
   private waypointIndices: Map<string, number> = new Map();
   private subStepFractions: Map<string, number> = new Map();
   private speedMultipliers: Map<string, number> = new Map();
+  private movementModes: Map<string, "realistic" | "fast_demo"> = new Map();
   private stopHoldTicks: Map<string, number> = new Map();
   private stationaryDurations: Map<string, number> = new Map();
   private listeners: Set<ListenerCallback> = new Set();
@@ -48,6 +49,7 @@ export class SimulationEngine {
       this.waypointIndices.set(item.id, 0);
       this.subStepFractions.set(item.id, 0);
       this.speedMultipliers.set(item.id, 1);
+      this.movementModes.set(item.id, "realistic");
       this.stopHoldTicks.set(item.id, 0);
       this.stationaryDurations.set(item.id, item.stationary_duration_seconds || 0);
     });
@@ -115,9 +117,12 @@ export class SimulationEngine {
         session.last_updated = "Just now";
       }
 
-      // Advance sub-step interpolation fraction (0.2 step per tick multiplied by sim speed)
+      // Advance sub-step interpolation fraction slowly and smoothly
       const curFraction = this.subStepFractions.get(sessionId) || 0;
-      const stepIncrement = 0.25 * multiplier;
+      const currentMode = this.movementModes.get(sessionId) || "realistic";
+      // Slow, smooth movement: ~30 seconds per leg in realistic mode
+      const baseStep = currentMode === "realistic" ? 0.035 : 0.12;
+      const stepIncrement = baseStep * multiplier;
       const newFraction = curFraction + stepIncrement;
 
       if (newFraction < 1) {
@@ -311,8 +316,12 @@ export class SimulationEngine {
     this.notifySubscribers(session);
   }
 
-  public setSpeedMultiplier(sessionId: string, multiplier: 1 | 2 | 5 | 10) {
+  public setSpeedMultiplier(sessionId: string, multiplier: 0.5 | 1 | 2 | 5 | 10) {
     this.speedMultipliers.set(sessionId, multiplier);
+  }
+
+  public setMovementMode(sessionId: string, mode: "realistic" | "fast_demo") {
+    this.movementModes.set(sessionId, mode);
   }
 
   public setScenario(sessionId: string, scenarioId: string) {

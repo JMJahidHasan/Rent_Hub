@@ -49,8 +49,12 @@ export class RealGpsTrackingProvider implements ITrackingProvider {
     await this.pauseSession(sessionId);
   }
 
-  public setSpeedMultiplier(sessionId: string, multiplier: 1 | 2 | 5 | 10): void {
+  public setSpeedMultiplier(sessionId: string, multiplier: 0.5 | 1 | 2 | 5 | 10): void {
     // Hardware GPS ticks in real wall-clock time
+  }
+
+  public setMovementMode(sessionId: string, mode: "realistic" | "fast_demo"): void {
+    // Hardware mode
   }
 
   public async setScenario(sessionId: string, scenarioId: string): Promise<void> {

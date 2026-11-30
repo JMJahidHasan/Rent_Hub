@@ -39,7 +39,7 @@ function OwnerGpsTrackingContent() {
   const [selectedId, setSelectedId] = useState<string>(() => fleet[0]?.id || "session-bmw-m5");
   const [viewMode, setViewMode] = useState<"live" | "history" | "geofence">("live");
   const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
-  const [speedMultiplier, setSpeedMultiplier] = useState<1 | 2 | 5 | 10>(1);
+  const [speedMultiplier, setSpeedMultiplier] = useState<0.5 | 1 | 2 | 5 | 10>(1);
   const [movementMode, setMovementMode] = useState<"realistic" | "fast_demo">("realistic");
   const [customTrailScrub, setCustomTrailScrub] = useState<LatLng[] | undefined>(undefined);
 
@@ -102,9 +102,14 @@ function OwnerGpsTrackingContent() {
     provider.resetSession(activeSession.id);
   };
 
-  const handleSetSpeed = (spd: 1 | 2 | 5 | 10) => {
+  const handleSetSpeed = (spd: 0.5 | 1 | 2 | 5 | 10) => {
     setSpeedMultiplier(spd);
     provider.setSpeedMultiplier(activeSession.id, spd);
+  };
+
+  const handleSetMovementMode = (mode: "realistic" | "fast_demo") => {
+    setMovementMode(mode);
+    provider.setMovementMode(activeSession.id, mode);
   };
 
   const handleSetScenario = (scenarioId: string) => {
@@ -198,7 +203,7 @@ function OwnerGpsTrackingContent() {
               onReset={handleReset}
               onSetSpeed={handleSetSpeed}
               onSetScenario={handleSetScenario}
-              onSetMovementMode={(mode) => setMovementMode(mode)}
+              onSetMovementMode={handleSetMovementMode}
             />
           </div>
 

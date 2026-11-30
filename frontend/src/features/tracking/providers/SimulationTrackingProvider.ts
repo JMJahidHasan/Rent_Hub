@@ -50,8 +50,12 @@ export class SimulationTrackingProvider implements ITrackingProvider {
     this.engine.step(sessionId);
   }
 
-  public setSpeedMultiplier(sessionId: string, multiplier: 1 | 2 | 5 | 10): void {
+  public setSpeedMultiplier(sessionId: string, multiplier: 0.5 | 1 | 2 | 5 | 10): void {
     this.engine.setSpeedMultiplier(sessionId, multiplier);
+  }
+
+  public setMovementMode(sessionId: string, mode: "realistic" | "fast_demo"): void {
+    this.engine.setMovementMode(sessionId, mode);
   }
 
   public async setScenario(sessionId: string, scenarioId: string): Promise<void> {
