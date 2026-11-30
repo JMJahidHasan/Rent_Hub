@@ -28,7 +28,7 @@ interface SimulationControlsProps {
   onTogglePlay: () => void;
   onStep: () => void;
   onReset: () => void;
-  onSetSpeed: (multiplier: 1 | 2 | 5 | 10) => void;
+  onSetSpeed: (multiplier: 0.5 | 1 | 2 | 5 | 10) => void;
   onSetScenario: (scenarioId: string) => void;
   onSetMovementMode: (mode: "realistic" | "fast_demo") => void;
 }
@@ -150,7 +150,7 @@ export default function SimulationControls({
           {/* Speed Multiplier */}
           <div className="flex items-center gap-1.5 text-xs">
             <span className="font-bold text-slate-400">Speed:</span>
-            {([1, 2, 5, 10] as const).map((spd) => (
+            {([0.5, 1, 2, 5] as const).map((spd) => (
               <button
                 key={spd}
                 type="button"
@@ -160,6 +160,7 @@ export default function SimulationControls({
                     ? "bg-violet-600 text-white shadow-xs"
                     : "bg-slate-100 hover:bg-slate-200 text-slate-600"
                 }`}
+                title={spd === 0.5 ? "Very Slow (Leisurely movement)" : spd === 1 ? "Normal Slow & Realistic" : `${spd}x speed`}
               >
                 {spd}x
               </button>

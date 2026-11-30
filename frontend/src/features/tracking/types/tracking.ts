@@ -127,7 +127,7 @@ export interface NormalizedTelemetryPayload {
 }
 
 export interface SimulationControlOptions {
-  speed_multiplier?: 1 | 2 | 5 | 10;
+  speed_multiplier?: 0.5 | 1 | 2 | 5 | 10;
   movement_mode?: "realistic" | "fast_demo";
   scenario_id?: string;
 }
@@ -142,7 +142,8 @@ export interface ITrackingProvider {
   resumeSession(sessionId: string): Promise<void>;
   resetSession(sessionId: string): Promise<void>;
   stopSession(sessionId: string): Promise<void>;
-  setSpeedMultiplier(sessionId: string, multiplier: 1 | 2 | 5 | 10): void;
+  setSpeedMultiplier(sessionId: string, multiplier: 0.5 | 1 | 2 | 5 | 10): void;
+  setMovementMode?(sessionId: string, mode: "realistic" | "fast_demo"): void;
   setScenario(sessionId: string, scenarioId: string): Promise<void>;
   getCurrentSession(sessionId: string): TrackingSessionItem | null;
   getAllSessions(): TrackingSessionItem[];
