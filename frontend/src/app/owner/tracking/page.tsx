@@ -16,6 +16,7 @@ import {
 
 import { SimulationTrackingProvider } from "@/features/tracking/providers/SimulationTrackingProvider";
 import { TrackingSessionItem, LatLng } from "@/features/tracking/types/tracking";
+import { getCategoryDefaultScenario } from "@/features/tracking/simulation/demoRoutes";
 import apiClient from "@/lib/axios";
 import TrackingSummary from "@/features/tracking/components/TrackingSummary";
 import TrackingMap from "@/features/tracking/components/TrackingMap";
@@ -39,7 +40,9 @@ function OwnerGpsTrackingContent() {
 
   // Fleet state
   const [fleet, setFleet] = useState<TrackingSessionItem[]>(() => provider.getAllSessions());
-  const [selectedId, setSelectedId] = useState<string>(() => fleet[0]?.id || "session-bmw-m5");
+  const [selectedId, setSelectedId] = useState<string>(() => fleet[0]?.id || "session-fashion-lehenga");
+  const [rentedItems, setRentedItems] = useState<TrackingSessionItem[]>([]);
+  const [showDemoFleet, setShowDemoFleet] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<"live" | "history" | "geofence">("live");
   const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
   const [speedMultiplier, setSpeedMultiplier] = useState<0.5 | 1 | 2 | 5 | 10>(1);
@@ -49,6 +52,98 @@ function OwnerGpsTrackingContent() {
   // Active selected session
   const activeSession = fleet.find((s) => s.id === selectedId) || fleet[0];
   const isRunning = provider.isRunning(activeSession.id);
+
+  // Load owner's actual rented items from bookings API
+  useEffect(() => {
+    async function loadOwnerRentedBookings() {
+      try {
+        const res = await apiClient.get("/bookings", {
+          params: { owner_id: user?.id, limit: 100 },
+        });
+        const list = Array.isArray(res.data) ? res.data : [];
+        const approved = list.filter((b: any) =>
+          ["approved", "active", "accepted"].includes(b.status?.toLowerCase())
+        );
+
+        if (approved.length > 0) {
+          const mappedSessions: TrackingSessionItem[] = approved.map((b: any) => {
+            const p = b.product;
+            const title = (p?.title || "").toLowerCase();
+            const isFashion =
+              title.includes("lehenga") ||
+              title.includes("saree") ||
+              title.includes("dress") ||
+              title.includes("bridal") ||
+              title.includes("fashion") ||
+              title.includes("apparel");
+            const isBike = title.includes("cbr") || title.includes("bike") || title.includes("motorcycle");
+            const isCamera = title.includes("camera") || title.includes("sony") || title.includes("lens");
+            const isElectronics = title.includes("macbook") || title.includes("laptop") || title.includes("ipad");
+
+            const cat = isFashion
+              ? "fashion"
+              : isBike
+              ? "motorcycles"
+              : isCamera
+              ? "cameras"
+              : isElectronics
+              ? "electronics"
+              : "vehicles";
+
+            const defaultScenario = getCategoryDefaultScenario(cat);
+            const template =
+              provider.getAllSessions().find((s) => s.category === cat) ||
+              provider.getAllSessions()[0];
+
+            const sessionItem: TrackingSessionItem = {
+              ...template,
+              id: `booking-${b.id}`,
+              booking_id: b.id,
+              product_id: p?.id || b.product_id,
+              product_title: p?.title || template.product_title,
+              product_image: p?.image_url || template.product_image,
+              category: cat,
+              renter_name: b.renter ? `${b.renter.first_name} ${b.renter.last_name}` : template.renter_name,
+              rental_period: b.start_date && b.end_date ? `${b.start_date} – ${b.end_date}` : template.rental_period,
+              scenario_id: defaultScenario,
+            };
+
+            provider.registerSession(sessionItem);
+            return sessionItem;
+          });
+
+          setRentedItems(mappedSessions);
+          setFleet(mappedSessions);
+
+          // Select matching booking or first rented item
+          if (targetBookingId) {
+            const match = mappedSessions.find(
+              (s) => s.booking_id === targetBookingId || s.id === `booking-${targetBookingId}`
+            );
+            if (match) setSelectedId(match.id);
+            else setSelectedId(mappedSessions[0].id);
+          } else {
+            setSelectedId(mappedSessions[0].id);
+          }
+        } else {
+          // If no active bookings in DB, show the category demo fleet
+          const allDemos = provider.getAllSessions();
+          setFleet(allDemos);
+          if (targetBookingId) {
+            const match = allDemos.find((s) => s.booking_id === targetBookingId || s.id === targetBookingId);
+            if (match) setSelectedId(match.id);
+            else setSelectedId(allDemos[0].id);
+          } else {
+            setSelectedId(allDemos[0].id);
+          }
+        }
+      } catch (err) {
+        console.warn("Could not fetch owner bookings, falling back to demo fleet:", err);
+      }
+    }
+
+    loadOwnerRentedBookings();
+  }, [user?.id, targetBookingId]);
 
   // Subscribe to real-time simulation updates
   useEffect(() => {
@@ -224,11 +319,22 @@ function OwnerGpsTrackingContent() {
           </div>
         </div>
 
-        {/* ── Fleet Item Switcher Pill Bar ── */}
+        {/* ── Fleet Item Switcher Pill Bar (Only shows items currently in rent) ── */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 max-w-full scrollbar-thin">
-          <span className="text-xs font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1">
-            Tracked Fleet:
+          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1.5">
+            {rentedItems.length > 0 && !showDemoFleet ? (
+              <>
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                Rented Items ({rentedItems.length}):
+              </>
+            ) : (
+              <>
+                <Sparkles size={12} className="text-violet-500" />
+                Category Demos ({fleet.length}):
+              </>
+            )}
           </span>
+
           {fleet.map((item) => {
             const isSelected = item.id === selectedId;
             const categoryEmoji =
@@ -257,17 +363,39 @@ function OwnerGpsTrackingContent() {
                 }`}
               >
                 <span className="text-sm">{categoryEmoji}</span>
-                <span className="max-w-[150px] truncate">{item.product_title}</span>
+                <span className="max-w-[170px] truncate">{item.product_title}</span>
                 <span
                   className={`text-[9px] px-1.5 py-0.5 rounded-md font-extrabold uppercase ${
-                    isSelected ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+                    isSelected ? "bg-white/20 text-white" : "bg-emerald-50 text-emerald-700 border border-emerald-200"
                   }`}
                 >
-                  {item.category === "fashion" ? "Fashion" : item.category === "motorcycles" ? "Bike" : "Vehicle"}
+                  {item.category === "fashion" ? "Fashion" : item.category === "motorcycles" ? "Bike" : item.category === "cameras" ? "Camera" : item.category === "electronics" ? "Tech" : "Vehicle"}
                 </span>
               </button>
             );
           })}
+
+          {/* Toggle between owner's rented items and explore category demos */}
+          {rentedItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (showDemoFleet) {
+                  setFleet(rentedItems);
+                  setSelectedId(rentedItems[0].id);
+                  setShowDemoFleet(false);
+                } else {
+                  const allDemos = provider.getAllSessions();
+                  setFleet(allDemos);
+                  setShowDemoFleet(true);
+                }
+              }}
+              className="ml-auto px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border border-violet-200 bg-violet-50 hover:bg-violet-100 text-violet-700 flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Sparkles size={13} />
+              {showDemoFleet ? "Show Rented Items Only" : "Explore Category Demos"}
+            </button>
+          )}
         </div>
 
         {/* ── Top Summary Metric Cards (4 Cards) ── */}
