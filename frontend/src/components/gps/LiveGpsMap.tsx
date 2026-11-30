@@ -53,7 +53,9 @@ export default function LiveGpsMap({
   const markersRef = useRef<Record<string, any>>({});
   const polylineRef = useRef<any>(null);
   const circleRef = useRef<any>(null);
+  const activeTileLayerRef = useRef<any>(null);
   const [mapLoaded, setMapLoaded] = useState(false);
+  const [mapLayerMode, setMapLayerMode] = useState<"streets" | "satellite">("streets");
 
   const selectedSession = sessions.find((s) => s.booking_id === selectedId) || sessions[0];
 
@@ -98,11 +100,15 @@ export default function LiveGpsMap({
         attributionControl: false,
       });
 
-      // High quality CartoDB Voyager tiles with rich Dhaka street names, water bodies, and parks
-      L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-        maxZoom: 19,
-        subdomains: "abcd",
-      }).addTo(map);
+      // 100% Free OpenStreetMap HOT tiles — No API key needed, high quality streets
+      activeTileLayerRef.current = L.tileLayer(
+        "https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png",
+        {
+          maxZoom: 19,
+          subdomains: ["a", "b"],
+          attribution: "© OpenStreetMap contributors",
+        }
+      ).addTo(map);
 
       mapInstanceRef.current = map;
       setMapLoaded(true);
@@ -118,6 +124,40 @@ export default function LiveGpsMap({
       }
     };
   }, []);
+
+  // Switch Tile Layer between Streets and Satellite (Both 100% Free, NO API Key needed)
+  useEffect(() => {
+    if (!mapLoaded || !mapInstanceRef.current) return;
+
+    (async () => {
+      const L = (await import("leaflet")).default;
+      const map = mapInstanceRef.current;
+      if (!map) return;
+
+      if (activeTileLayerRef.current) {
+        map.removeLayer(activeTileLayerRef.current);
+      }
+
+      if (mapLayerMode === "satellite") {
+        activeTileLayerRef.current = L.tileLayer(
+          "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+          {
+            maxZoom: 19,
+            attribution: "Esri World Imagery",
+          }
+        ).addTo(map);
+      } else {
+        activeTileLayerRef.current = L.tileLayer(
+          "https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png",
+          {
+            maxZoom: 19,
+            subdomains: ["a", "b"],
+            attribution: "© OpenStreetMap contributors",
+          }
+        ).addTo(map);
+      }
+    })();
+  }, [mapLoaded, mapLayerMode]);
 
   // Update Markers, Trail, and Geofence whenever sessions or selectedId change
   useEffect(() => {
@@ -270,7 +310,7 @@ export default function LiveGpsMap({
         {/* Dhaka Live Map Pill */}
         <div className="bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-md border border-slate-200/80 flex items-center gap-2 text-xs font-bold text-slate-800">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span>Dhaka Metro Area Map · Street View</span>
+          <span>Dhaka Metro Area Map · {mapLayerMode === "satellite" ? "Satellite View" : "Street View"}</span>
         </div>
 
         {/* Selected Item Location Alert Card */}
@@ -293,6 +333,32 @@ export default function LiveGpsMap({
 
       {/* Floating Map Action Buttons */}
       <div className="absolute bottom-4 right-4 z-[400] flex items-center gap-2">
+        {/* Layer Mode Toggle */}
+        <div className="bg-white/95 backdrop-blur-md p-1 rounded-xl shadow-md border border-slate-200 flex items-center gap-1 text-xs font-bold">
+          <button
+            type="button"
+            onClick={() => setMapLayerMode("streets")}
+            className={`px-2.5 py-1.5 rounded-lg transition-all cursor-pointer ${
+              mapLayerMode === "streets"
+                ? "bg-violet-600 text-white shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            🗺️ Streets
+          </button>
+          <button
+            type="button"
+            onClick={() => setMapLayerMode("satellite")}
+            className={`px-2.5 py-1.5 rounded-lg transition-all cursor-pointer ${
+              mapLayerMode === "satellite"
+                ? "bg-violet-600 text-white shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            🛰️ Satellite
+          </button>
+        </div>
+
         <button
           type="button"
           onClick={handleRecenter}
