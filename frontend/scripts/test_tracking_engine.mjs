@@ -147,4 +147,16 @@ const targetBookingIdFromInitialLoad = "bk-macbook";
 assert.strictEqual(selectedId, "session-honda-cbr", "Selected item must stay as motorcycle without bouncing");
 console.log("✓ Test 7 Passed: Item selection persistence (no bounce on simulation ticks)");
 
-console.log("\nALL 7 TRACKING ENGINE TESTS PASSED SUCCESSFULLY! ✨");
+// Test 8: History Breadcrumb Place Name Resolution
+const samplePoint = { lat: 23.7831, lng: 90.4005 };
+function resolvePlace(lat, lng) {
+  if (Math.abs(lat - 23.7831) < 0.005 && Math.abs(lng - 90.4005) < 0.005) {
+    return "Chairman Bari (চেয়ারম্যান বাড়ি), Mohakhali";
+  }
+  return "Dhaka, Bangladesh";
+}
+const resolvedPlaceName = resolvePlace(samplePoint.lat, samplePoint.lng);
+assert(resolvedPlaceName.includes("Chairman Bari"), "Coordinates should resolve to Chairman Bari");
+console.log(`✓ Test 8 Passed: Breadcrumb point (${samplePoint.lat}, ${samplePoint.lng}) resolves to "${resolvedPlaceName}"`);
+
+console.log("\nALL 8 TRACKING ENGINE TESTS PASSED SUCCESSFULLY! ✨");

@@ -15,6 +15,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { TrackingSessionItem } from "../types/tracking";
+import { resolveDynamicMapLocation } from "../simulation/demoLocations";
 
 interface HistoryModalProps {
   isOpen: boolean;
@@ -95,7 +96,7 @@ export default function HistoryModal({
               <Clock size={14} /> Historical Playback Scrubber
             </span>
             <span className="font-mono text-slate-500">
-              Point {playbackIndex + 1} of {totalPoints} ({Math.round(((playbackIndex + 1) / Math.max(1, totalPoints)) * 100)}%)
+              Location {playbackIndex + 1} of {totalPoints} ({Math.round(((playbackIndex + 1) / Math.max(1, totalPoints)) * 100)}%)
             </span>
           </div>
 
@@ -108,6 +109,27 @@ export default function HistoryModal({
             onChange={handleSliderChange}
             className="w-full accent-violet-600 cursor-pointer h-2 bg-slate-200 rounded-lg appearance-none"
           />
+
+          {/* Highlight Current Scrubbed Location */}
+          {session.travelled_path[playbackIndex] && (
+            <div className="flex items-center justify-between text-xs bg-white/85 backdrop-blur-xs px-3.5 py-2 rounded-xl border border-violet-100/90 shadow-2xs">
+              <div className="flex items-center gap-2 min-w-0 flex-1 pr-2">
+                <MapPin size={14} className="text-violet-600 shrink-0" />
+                <span className="text-slate-400 font-semibold text-[11px] shrink-0">Scrubbed Place:</span>
+                <span className="font-black text-slate-900 truncate">
+                  {session.travelled_path[playbackIndex]?.name ||
+                    resolveDynamicMapLocation(
+                      session.travelled_path[playbackIndex].lat,
+                      session.travelled_path[playbackIndex].lng,
+                      playbackIndex === 0 ? session.start_location_name : undefined
+                    )}
+                </span>
+              </div>
+              <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                {session.travelled_path[playbackIndex].lat.toFixed(5)}°N, {session.travelled_path[playbackIndex].lng.toFixed(5)}°E
+              </span>
+            </div>
+          )}
 
           <div className="flex items-center justify-between pt-1">
             <div className="flex items-center gap-2">
@@ -142,7 +164,7 @@ export default function HistoryModal({
         <div className="p-5 overflow-y-auto flex-1 space-y-3">
           <div className="flex items-center justify-between pb-2">
             <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">
-              Recorded Breadcrumb History ({session.travelled_path.length} coordinates)
+              Recorded Location History ({session.travelled_path.length} places)
             </h3>
             <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
               <span>Status:</span>
@@ -153,6 +175,14 @@ export default function HistoryModal({
           <div className="divide-y divide-slate-100 border border-slate-100 rounded-2xl overflow-hidden bg-white shadow-xs">
             {session.travelled_path.map((pt, i) => {
               const isSelected = i === playbackIndex;
+              const placeName =
+                pt.name ||
+                resolveDynamicMapLocation(
+                  pt.lat,
+                  pt.lng,
+                  i === 0 ? session.start_location_name : undefined
+                );
+
               return (
                 <div
                   key={i}
@@ -160,26 +190,52 @@ export default function HistoryModal({
                     setPlaybackIndex(i);
                     onScrubHistory?.(i);
                   }}
-                  className={`p-3 flex items-center justify-between text-xs cursor-pointer transition-colors ${
-                    isSelected ? "bg-violet-50 text-violet-900 font-bold" : "hover:bg-slate-50 text-slate-700"
+                  className={`p-3.5 flex items-center justify-between text-xs cursor-pointer transition-colors ${
+                    isSelected
+                      ? "bg-violet-50/90 text-violet-900 border-l-4 border-violet-600 pl-3 font-medium"
+                      : "hover:bg-slate-50 text-slate-700"
                   }`}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-5 h-5 rounded-full bg-slate-100 flex items-center justify-center text-[10px] font-mono text-slate-600 font-black">
+                  <div className="flex items-center gap-3 min-w-0 flex-1 pr-3">
+                    <span
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-mono font-black shrink-0 ${
+                        isSelected
+                          ? "bg-violet-600 text-white shadow-xs"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
                       {i + 1}
                     </span>
-                    <span className="font-mono text-[11px] text-slate-500">
-                      {pt.lat.toFixed(5)}°N, {pt.lng.toFixed(5)}°E
-                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <MapPin
+                          size={13}
+                          className={
+                            isSelected ? "text-violet-600 shrink-0" : "text-slate-400 shrink-0"
+                          }
+                        />
+                        <span
+                          className={`text-xs truncate block ${
+                            isSelected ? "font-black text-violet-950" : "font-extrabold text-slate-800"
+                          }`}
+                        >
+                          {placeName}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[10px] text-slate-400 pl-4 block mt-0.5">
+                        {pt.lat.toFixed(5)}°N, {pt.lng.toFixed(5)}°E
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
+
+                  <div className="flex items-center gap-2 shrink-0">
                     {i === 0 && (
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800">
+                      <span className="px-2.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
                         Start Point
                       </span>
                     )}
                     {i === session.travelled_path.length - 1 && (
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-violet-100 text-violet-800">
+                      <span className="px-2.5 py-0.5 rounded-md text-[10px] font-black bg-violet-100 text-violet-800 border border-violet-200">
                         Latest
                       </span>
                     )}

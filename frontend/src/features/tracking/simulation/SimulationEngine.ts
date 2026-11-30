@@ -193,7 +193,11 @@ export class SimulationEngine {
         }
 
         // Append to travelled path (revealing ONLY points already travelled!)
-        session.travelled_path.push({ lat: interp.lat, lng: interp.lng });
+        session.travelled_path.push({
+          lat: interp.lat,
+          lng: interp.lng,
+          name: session.current_location_name,
+        });
         if (session.travelled_path.length > 100) {
           session.travelled_path.shift();
         }
@@ -206,7 +210,11 @@ export class SimulationEngine {
         session.current_lat = nextWp.lat;
         session.current_lng = nextWp.lng;
         session.current_location_name = resolveDynamicMapLocation(nextWp.lat, nextWp.lng, nextWp.name);
-        session.travelled_path.push({ lat: nextWp.lat, lng: nextWp.lng });
+        session.travelled_path.push({
+          lat: nextWp.lat,
+          lng: nextWp.lng,
+          name: session.current_location_name,
+        });
 
         // Add milestone checkpoint to timeline if appropriate
         if (nextIdx % 3 === 0 || nextWp.speed_kmh === 0) {
@@ -307,7 +315,13 @@ export class SimulationEngine {
     session.movement_status = "STATIONARY";
     session.stationary_duration_seconds = 0;
     session.last_updated = "Just now";
-    session.travelled_path = [{ lat: startWp.lat, lng: startWp.lng }];
+    session.travelled_path = [
+      {
+        lat: startWp.lat,
+        lng: startWp.lng,
+        name: startWp.name || session.start_location_name,
+      },
+    ];
     session.timeline = [
       {
         id: `tl-reset-${Date.now()}`,
@@ -342,7 +356,11 @@ export class SimulationEngine {
     session.current_lng = nextWp.lng;
     session.current_location_name = nextWp.name;
     session.speed_kmh = nextWp.speed_kmh || scenario.default_speed_kmh;
-    session.travelled_path.push({ lat: nextWp.lat, lng: nextWp.lng });
+    session.travelled_path.push({
+      lat: nextWp.lat,
+      lng: nextWp.lng,
+      name: nextWp.name,
+    });
 
     this.notifySubscribers(session);
   }
