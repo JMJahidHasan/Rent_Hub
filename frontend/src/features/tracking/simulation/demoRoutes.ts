@@ -88,15 +88,33 @@ export const DEMO_SCENARIOS: Record<string, SimulationScenario> = {
     ],
   },
 
-  // Scenario 5: Stationary Studio Asset (Camera / Luxury electronics)
+  // Scenario 5: Stationary Studio Asset (Camera / Photography equipment)
   SCENARIO_5_STATIONARY: {
     id: "scenario-5-stationary",
-    name: "Stationary Studio / Co-Working Suite",
-    description: "Asset stays safely stationary inside verified venue geofence zone",
+    name: "Banani Soundstage & Shoot Transit",
+    description: "Asset rests inside verified studio geofence, with periodic transit to photoshoot locations",
     category: "cameras",
-    default_speed_kmh: 0,
+    default_speed_kmh: 18,
     waypoints: [
       { lat: 23.7937, lng: 90.4066, name: "Studio 9 Soundstage, Road 11, Banani, Dhaka", speed_kmh: 0 },
+      { lat: 23.7915, lng: 90.4052, name: "Kemal Ataturk Ave Crossing, Banani", speed_kmh: 20 },
+      { lat: 23.7925, lng: 90.4078, name: "Gulshan 2 Lake Park Promenade (Outdoor Shoot)", speed_kmh: 0 },
+      { lat: 23.7937, lng: 90.4066, name: "Studio 9 Soundstage, Road 11, Banani, Dhaka", speed_kmh: 0 },
+    ],
+  },
+
+  // Scenario 6: Tech / Electronics Co-Working & Desk Station
+  SCENARIO_6_TECH_COWORKING: {
+    id: "scenario-6-tech-coworking",
+    name: "Gulshan Tech Hub & Office Desk",
+    description: "High-value tech asset resting safely on verified office workstation, with transit between meetings",
+    category: "electronics",
+    default_speed_kmh: 18,
+    waypoints: [
+      { lat: 23.7806, lng: 90.4168, name: "Silicon Tower Workstation, Gulshan 1, Dhaka", speed_kmh: 0 },
+      { lat: 23.7745, lng: 90.4150, name: "Police Plaza Link, Gulshan 1", speed_kmh: 22 },
+      { lat: 23.7773, lng: 90.3960, name: "Mohakhali Meeting Suite Corridor", speed_kmh: 18 },
+      { lat: 23.7806, lng: 90.4168, name: "Silicon Tower Workstation, Gulshan 1, Dhaka", speed_kmh: 0 },
     ],
   },
 };
@@ -385,7 +403,7 @@ export const INITIAL_DEMO_FLEET: TrackingSessionItem[] = [
     signal_status: "EXCELLENT",
     battery_pct: 96,
     battery_label: "Hardware Encrypted Beacon",
-    scenario_id: "scenario-5-stationary",
+    scenario_id: "scenario-6-tech-coworking",
     travelled_path: [{ lat: 23.7806, lng: 90.4168 }],
     breadcrumbs: [],
     timeline: [
@@ -415,7 +433,7 @@ export function getCategoryDefaultScenario(category: string): string {
     case "cameras":
       return "scenario-5-stationary";
     case "electronics":
-      return "scenario-4-uttara-park";
+      return "scenario-6-tech-coworking";
     case "vehicles":
     default:
       return "scenario-1-banani-cruise";

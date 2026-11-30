@@ -141,8 +141,16 @@ function OwnerGpsTrackingContent() {
           // Select matching booking or first rented item
           if (targetBookingId) {
             const match = mappedSessions.find(
-              (s) => s.booking_id === targetBookingId || s.id === `booking-${targetBookingId}`
+              (s) => s.booking_id === targetBookingId || s.id === `booking-${targetBookingId}` || s.id === targetBookingId
             );
+            if (match) setSelectedId(match.id);
+            else setSelectedId(mappedSessions[0].id);
+          } else if (targetCategory || targetTitle) {
+            const match = mappedSessions.find((s) => {
+              if (targetCategory && s.category === targetCategory) return true;
+              if (targetTitle && s.product_title.toLowerCase().includes(targetTitle.toLowerCase())) return true;
+              return false;
+            });
             if (match) setSelectedId(match.id);
             else setSelectedId(mappedSessions[0].id);
           } else {
@@ -156,6 +164,14 @@ function OwnerGpsTrackingContent() {
             const match = allDemos.find((s) => s.booking_id === targetBookingId || s.id === targetBookingId);
             if (match) setSelectedId(match.id);
             else setSelectedId(allDemos[0].id);
+          } else if (targetCategory || targetTitle) {
+            const match = allDemos.find((s) => {
+              if (targetCategory && s.category === targetCategory) return true;
+              if (targetTitle && s.product_title.toLowerCase().includes(targetTitle.toLowerCase())) return true;
+              return false;
+            });
+            if (match) setSelectedId(match.id);
+            else setSelectedId(allDemos[0].id);
           } else {
             setSelectedId(allDemos[0].id);
           }
@@ -166,7 +182,7 @@ function OwnerGpsTrackingContent() {
     }
 
     loadOwnerRentedBookings();
-  }, [user?.id, targetBookingId]);
+  }, [user?.id, targetBookingId, targetCategory, targetTitle]);
 
   // Subscribe to real-time simulation updates
   useEffect(() => {
@@ -197,73 +213,23 @@ function OwnerGpsTrackingContent() {
     };
   }, [provider]);
 
-  // Handle URL query target & dynamic category matching
-  useEffect(() => {
-    if (!targetBookingId && !targetCategory && !targetTitle) return;
-
-    // 1. Direct match by booking_id or id in current fleet
-    const match = fleet.find((s) => s.booking_id === targetBookingId || s.id === targetBookingId);
-    if (match) {
-      setSelectedId(match.id);
-      return;
-    }
-
-    // 2. Check if this is a fashion booking (via param or title keywords)
-    const isFashion =
-      targetCategory === "fashion" ||
-      (targetTitle &&
-        (targetTitle.toLowerCase().includes("lehenga") ||
-          targetTitle.toLowerCase().includes("saree") ||
-          targetTitle.toLowerCase().includes("dress") ||
-          targetTitle.toLowerCase().includes("bridal") ||
-          targetTitle.toLowerCase().includes("fashion") ||
-          targetTitle.toLowerCase().includes("apparel")));
-
-    if (isFashion) {
-      const fashionSession = fleet.find((s) => s.category === "fashion") || fleet[3];
-      if (fashionSession) {
-        if (targetBookingId) fashionSession.booking_id = targetBookingId;
-        if (targetTitle) fashionSession.product_title = targetTitle;
-        setSelectedId(fashionSession.id);
-        return;
+  // Dedicated selection handler that keeps URL in sync without bounce
+  const handleSelectSession = (id: string) => {
+    setCustomTrailScrub(undefined);
+    setSelectedId(id);
+    const item = fleet.find((f) => f.id === id);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (item?.booking_id) {
+        url.searchParams.set("booking_id", item.booking_id);
+      } else {
+        url.searchParams.delete("booking_id");
       }
+      url.searchParams.delete("category");
+      url.searchParams.delete("title");
+      window.history.replaceState(null, "", url.toString());
     }
-
-    // 3. Try fetching the real booking from API to dynamically link it
-    if (targetBookingId) {
-      apiClient
-        .get(`/bookings/${targetBookingId}`)
-        .then((res) => {
-          const b = res.data;
-          if (!b) return;
-          const p = b.product;
-          const pTitle = (p?.title || "").toLowerCase();
-          const pIsFashion =
-            pTitle.includes("lehenga") ||
-            pTitle.includes("saree") ||
-            pTitle.includes("dress") ||
-            pTitle.includes("bridal") ||
-            pTitle.includes("fashion") ||
-            pTitle.includes("apparel");
-
-          const matchingSession = fleet.find((s) =>
-            pIsFashion ? s.category === "fashion" : s.category === "vehicles"
-          );
-
-          if (matchingSession) {
-            matchingSession.booking_id = targetBookingId;
-            if (p?.title) matchingSession.product_title = p.title;
-            if (p?.image_url) matchingSession.product_image = p.image_url;
-            if (b.renter) matchingSession.renter_name = `${b.renter.first_name} ${b.renter.last_name}`;
-            if (b.start_date && b.end_date) matchingSession.rental_period = `${b.start_date} – ${b.end_date}`;
-            setSelectedId(matchingSession.id);
-          }
-        })
-        .catch(() => {
-          // Fallback gracefully
-        });
-    }
-  }, [targetBookingId, targetCategory, targetTitle, fleet]);
+  };
 
   // Control handlers
   const handleTogglePlay = () => {
@@ -375,10 +341,7 @@ function OwnerGpsTrackingContent() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => {
-                  setCustomTrailScrub(undefined);
-                  setSelectedId(item.id);
-                }}
+                onClick={() => handleSelectSession(item.id)}
                 className={`px-3.5 py-2 rounded-xl text-xs font-black shrink-0 flex items-center gap-2 border transition-all cursor-pointer ${
                   isSelected
                     ? "bg-violet-600 text-white border-violet-600 shadow-sm shadow-violet-200"
@@ -405,11 +368,12 @@ function OwnerGpsTrackingContent() {
               onClick={() => {
                 if (showDemoFleet) {
                   setFleet(rentedItems);
-                  setSelectedId(rentedItems[0].id);
+                  handleSelectSession(rentedItems[0].id);
                   setShowDemoFleet(false);
                 } else {
                   const allDemos = provider.getAllSessions();
                   setFleet(allDemos);
+                  handleSelectSession(allDemos[0].id);
                   setShowDemoFleet(true);
                 }
               }}
@@ -454,10 +418,7 @@ function OwnerGpsTrackingContent() {
               isRunning={isRunning}
               speedMultiplier={speedMultiplier}
               movementMode={movementMode}
-              onSelectSession={(id) => {
-                setCustomTrailScrub(undefined);
-                setSelectedId(id);
-              }}
+              onSelectSession={handleSelectSession}
               onTogglePlay={handleTogglePlay}
               onStep={handleStep}
               onReset={handleReset}

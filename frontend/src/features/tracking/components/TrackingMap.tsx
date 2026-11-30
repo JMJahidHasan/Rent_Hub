@@ -201,13 +201,23 @@ export default function TrackingMap({
       if (isFashion) {
         markerStatusText = isMoving
           ? `In Transit (Courier Delivery) · ${Math.round(session.speed_kmh)} km/h`
-          : `At Event Venue · Safe Zone`;
+          : `At Event Venue · Stationary`;
       } else if (isVehicleOrBike) {
         markerStatusText = isMoving
           ? `Moving · ${Math.round(session.speed_kmh)} km/h`
-          : `Parked · ${Math.round(session.stationary_duration_seconds / 60)}m`;
+          : `Stationary / Parked · ${Math.round(session.stationary_duration_seconds / 60)}m`;
+      } else if (session.category === "cameras") {
+        markerStatusText = isMoving
+          ? `In Transit (Shoot Relocation) · ${Math.round(session.speed_kmh)} km/h`
+          : `Stationary at Studio · Safe Zone`;
+      } else if (session.category === "electronics") {
+        markerStatusText = isMoving
+          ? `In Transit · ${Math.round(session.speed_kmh)} km/h`
+          : `Stationary at Desk · Safe Zone`;
       } else {
-        markerStatusText = `Stationary at Studio · Tag Intact`;
+        markerStatusText = isMoving
+          ? `Moving · ${Math.round(session.speed_kmh)} km/h`
+          : `Stationary · Safe Zone`;
       }
 
       if (session.movement_status === "GPS_SIGNAL_LOST") {

@@ -33,6 +33,7 @@ export class SimulationEngine {
   private movementModes: Map<string, "realistic" | "fast_demo"> = new Map();
   private stopHoldTicks: Map<string, number> = new Map();
   private stationaryDurations: Map<string, number> = new Map();
+  private cycleTicks: Map<string, number> = new Map();
   private listeners: Set<ListenerCallback> = new Set();
   private timer: NodeJS.Timeout | null = null;
   private detector: MovementDetector;
@@ -44,15 +45,15 @@ export class SimulationEngine {
     // Initialize all sessions in fleet
     initialFleet.forEach((item) => {
       this.sessions.set(item.id, { ...item });
-      // Start vehicle/motorcycle scenarios running by default
-      const autoStart = item.category === "vehicles" || item.category === "motorcycles";
-      this.isRunning.set(item.id, autoStart);
+      // All sessions participate in the simulation duty cycle by default
+      this.isRunning.set(item.id, true);
       this.waypointIndices.set(item.id, 0);
       this.subStepFractions.set(item.id, 0);
       this.speedMultipliers.set(item.id, 1);
       this.movementModes.set(item.id, "realistic");
       this.stopHoldTicks.set(item.id, 0);
       this.stationaryDurations.set(item.id, item.stationary_duration_seconds || 0);
+      this.cycleTicks.set(item.id, 0);
     });
 
     this.startGlobalTimer();
@@ -84,15 +85,35 @@ export class SimulationEngine {
       const curWp = waypoints[currentIdx];
       const nextWp = waypoints[nextIdx];
 
-      // Check if current waypoint is an intentional stop/halt
+      // Category Duty Cycle:
+      // - Vehicles & Motorcycles: 80% time MOVE, 20% time STOP (traffic halt / parking)
+      // - Non-vehicles (Fashion, Cameras, Electronics): 80% time STOP (venue / studio / desk), 20% time MOVE (courier / transit)
+      const isVehicle = session.category === "vehicles" || session.category === "motorcycles";
+      const cycleLength = 50;
+      const tickCount = (this.cycleTicks.get(sessionId) || 0) + 1;
+      this.cycleTicks.set(sessionId, tickCount);
+
+      // Phase offset based on session id to stagger items naturally
+      const hashOffset = session.id.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0) % cycleLength;
+      const cycleTick = (tickCount + hashOffset) % cycleLength;
+
+      // Vehicles: ticks 0..39 (80%) MOVE, ticks 40..49 (20%) STOP
+      // Non-vehicles: ticks 0..9 (20%) MOVE in transit, ticks 10..49 (80%) STOP stationary
+      const isStopPhase = isVehicle ? cycleTick >= 40 : cycleTick >= 10;
+
+      // Check if current waypoint is an intentional stop/halt from scenario
       const stopRule = scenario.stops_along_way?.find((s) => s.stop_index === currentIdx);
       const curStopHold = this.stopHoldTicks.get(sessionId) || 0;
+      const isExplicitStop = Boolean(stopRule && curStopHold < stopRule.duration_ticks);
 
-      if (stopRule && curStopHold < stopRule.duration_ticks) {
-        // Increment stop duration
+      if (isExplicitStop) {
         this.stopHoldTicks.set(sessionId, curStopHold + 1 * multiplier);
+      }
+
+      if (isStopPhase || isExplicitStop) {
+        // Increment stationary duration
         const curStat = this.stationaryDurations.get(sessionId) || 0;
-        const newStat = curStat + 2 * multiplier;
+        const newStat = curStat + 1 * multiplier;
         this.stationaryDurations.set(sessionId, newStat);
 
         session.speed_kmh = 0;
@@ -121,8 +142,8 @@ export class SimulationEngine {
       // Advance sub-step interpolation fraction slowly and smoothly
       const curFraction = this.subStepFractions.get(sessionId) || 0;
       const currentMode = this.movementModes.get(sessionId) || "realistic";
-      // Slow, smooth movement: ~30 seconds per leg in realistic mode
-      const baseStep = currentMode === "realistic" ? 0.035 : 0.12;
+      // Smooth movement: vehicles move slightly faster; non-vehicles move at courier / transit speed
+      const baseStep = currentMode === "realistic" ? (isVehicle ? 0.035 : 0.025) : 0.12;
       const stepIncrement = baseStep * multiplier;
       const newFraction = curFraction + stepIncrement;
 
@@ -155,8 +176,9 @@ export class SimulationEngine {
         );
 
         // Dynamic speed with realistic minor jitter
-        const baseSpeed = nextWp.speed_kmh ?? scenario.default_speed_kmh;
-        session.speed_kmh = baseSpeed > 0 ? Math.max(12, baseSpeed + (Math.random() * 4 - 2)) : 0;
+        const defaultSpeed = isVehicle ? 42 : 18;
+        const targetSpeed = nextWp.speed_kmh && nextWp.speed_kmh > 0 ? nextWp.speed_kmh : defaultSpeed;
+        session.speed_kmh = Math.max(10, Math.round(targetSpeed + (Math.random() * 4 - 2)));
         session.movement_status = this.detector.evaluateStatus({
           speedKmh: session.speed_kmh,
           secondsSinceLastUpdate: isSignalLost ? 60 : 0,
@@ -273,6 +295,7 @@ export class SimulationEngine {
     this.subStepFractions.set(sessionId, 0);
     this.stopHoldTicks.set(sessionId, 0);
     this.stationaryDurations.set(sessionId, 0);
+    this.cycleTicks.set(sessionId, 0);
 
     session.current_lat = startWp.lat;
     session.current_lng = startWp.lng;
@@ -343,13 +366,14 @@ export class SimulationEngine {
   public registerSession(item: TrackingSessionItem) {
     if (!this.sessions.has(item.id)) {
       this.sessions.set(item.id, { ...item });
-      this.isRunning.set(item.id, item.category === "vehicles" || item.category === "motorcycles");
+      this.isRunning.set(item.id, true);
       this.waypointIndices.set(item.id, 0);
       this.subStepFractions.set(item.id, 0);
       this.speedMultipliers.set(item.id, 1);
       this.movementModes.set(item.id, "realistic");
       this.stopHoldTicks.set(item.id, 0);
       this.stationaryDurations.set(item.id, item.stationary_duration_seconds || 0);
+      this.cycleTicks.set(item.id, 0);
     } else {
       // Update metadata if needed
       const existing = this.sessions.get(item.id)!;
