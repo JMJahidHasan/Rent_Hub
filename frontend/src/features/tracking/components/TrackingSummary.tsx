@@ -106,46 +106,31 @@ export default function TrackingSummary({ session }: TrackingSummaryProps) {
         </div>
       </div>
 
-      {/* 4. Route / Session Travel Progress Card */}
+      {/* 4. Geofence & Boundary Security Status Card (Replaces Route Progress) */}
       <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex items-center justify-between gap-3 hover:shadow-sm transition-shadow">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Route Progress
+            {session.category === "fashion" ? "Venue Geofence" : "Geofence Safe Zone"}
           </p>
-          <p className="text-xl font-black text-slate-900 mt-0.5">{progressPct}%</p>
-          <p className="text-[11px] font-medium text-slate-500 mt-0.5">
-            {session.distance_travelled_km.toFixed(1)} km travelled
+          <div className="flex items-center gap-1.5 mt-0.5">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <p className="text-lg font-black text-slate-900 truncate">
+              {session.category === "fashion" ? "Inside Venue" : "Inside Safe Zone"}
+            </p>
+          </div>
+          <p className="text-[11px] font-medium text-slate-500 mt-0.5 truncate">
+            {session.category === "fashion"
+              ? "White Hall Venue · 0 Perimeter Breaches"
+              : `${session.distance_travelled_km.toFixed(1)} km travelled · Authorized Area`}
           </p>
         </div>
 
-        {/* Circular Progress Gauge */}
+        {/* Circular Geofence Shield Visual */}
         <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
-          <svg className="w-14 h-14 -rotate-90 transform" viewBox="0 0 54 54">
-            <circle
-              cx="27"
-              cy="27"
-              r={radius}
-              className="text-slate-100"
-              strokeWidth="5"
-              stroke="currentColor"
-              fill="transparent"
-            />
-            <circle
-              cx="27"
-              cy="27"
-              r={radius}
-              className="text-emerald-500 transition-all duration-500 ease-out"
-              strokeWidth="5"
-              strokeDasharray={circumference}
-              strokeDashoffset={strokeDashoffset}
-              strokeLinecap="round"
-              stroke="currentColor"
-              fill="transparent"
-            />
-          </svg>
-          <span className="absolute text-[11px] font-black text-slate-800">
-            {progressPct}%
-          </span>
+          <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center relative shadow-xs">
+            <ShieldCheck size={26} className="text-emerald-600" />
+            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
+          </div>
         </div>
       </div>
     </div>

@@ -29,7 +29,7 @@ interface SimulationControlsProps {
   onStep: () => void;
   onReset: () => void;
   onSetSpeed: (multiplier: 0.5 | 1 | 2 | 5 | 10) => void;
-  onSetScenario: (scenarioId: string) => void;
+  onSetScenario?: (scenarioId: string) => void;
   onSetMovementMode: (mode: "realistic" | "fast_demo") => void;
 }
 
@@ -195,38 +195,24 @@ export default function SimulationControls({
         </div>
       </div>
 
-      {/* ── Scenario Selector Dropdown / Radio Grid ── */}
-      <div className="pt-3 border-t border-slate-100">
-        <label className="text-xs font-black uppercase tracking-wider text-slate-400 block mb-2">
-          Demo Movement Scenario
-        </label>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-          {Object.values(DEMO_SCENARIOS).map((scenario) => {
-            const isSelected = activeSession.scenario_id === scenario.id;
-            return (
-              <button
-                key={scenario.id}
-                type="button"
-                onClick={() => onSetScenario(scenario.id)}
-                className={`p-3 rounded-2xl text-left border transition-all cursor-pointer ${
-                  isSelected
-                    ? "bg-violet-50/70 border-violet-600 ring-2 ring-violet-200"
-                    : "bg-white hover:bg-slate-50 border-slate-200"
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-slate-900 truncate">
-                    {scenario.name}
-                  </span>
-                  {isSelected && <Check size={14} className="text-violet-600 shrink-0" />}
-                </div>
-                <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
-                  {scenario.description}
-                </p>
-              </button>
-            );
-          })}
+      {/* ── Active Category Simulation Scenario Badge (Replaces manual scenario buttons) ── */}
+      <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+            Route Scenario:
+          </span>
+          <span className="font-extrabold text-violet-700 bg-violet-50 px-2.5 py-1 rounded-xl border border-violet-100 flex items-center gap-1.5 shadow-xs">
+            <span>{getItemIcon(activeSession.category)}</span>
+            <span>
+              {DEMO_SCENARIOS[activeSession.scenario_id]?.name ||
+                `${activeSession.category.toUpperCase()} Route Simulation`}
+            </span>
+          </span>
         </div>
+        <p className="text-[11px] text-slate-500 font-medium line-clamp-1">
+          {DEMO_SCENARIOS[activeSession.scenario_id]?.description ||
+            "Algorithmic GPS route simulation tailored to item category"}
+        </p>
       </div>
     </div>
   );

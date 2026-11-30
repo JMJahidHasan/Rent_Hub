@@ -105,6 +105,65 @@ export const DEMO_SCENARIOS: Record<string, SimulationScenario> = {
  * Pre-configured demo fleet items representing different categories
  */
 export const INITIAL_DEMO_FLEET: TrackingSessionItem[] = [
+  // 1. Fashion & Apparel: Handcrafted Bridal Lehenga
+  {
+    id: "session-fashion-lehenga",
+    booking_id: "bk-fashion-lehenga-01",
+    product_id: "prod-bridal-lehenga",
+    product_title: "Handcrafted Bridal Zardosi Silk Lehenga (Emerald Green & Gold)",
+    product_image: "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=800&q=80",
+    category: "fashion",
+    renter_name: "Shohidul Islam",
+    rental_period: "24 Sep – 27 Sep, 2026",
+    start_lat: 23.7538,
+    start_lng: 90.3762,
+    start_location_name: "Dhanmondi Road 27 Studio",
+    start_time: "11:00 AM",
+    current_lat: 23.7461,
+    current_lng: 90.3742,
+    current_location_name: "White Hall Convention Center, Dhanmondi",
+    speed_kmh: 0.0,
+    heading_deg: 0.0,
+    heading_cardinal: "S",
+    distance_travelled_km: 2.1,
+    movement_status: "STATIONARY",
+    stationary_duration_seconds: 720, // 12 minutes
+    last_updated: "2 mins ago",
+    signal_status: "EXCELLENT",
+    battery_pct: 94,
+    battery_label: "Discreet CR2032 Micro Asset Tag",
+    scenario_id: "scenario-2-dhanmondi-stop",
+    travelled_path: [
+      { lat: 23.7538, lng: 90.3762 },
+      { lat: 23.7512, lng: 90.3745 },
+      { lat: 23.7485, lng: 90.3769 },
+      { lat: 23.7461, lng: 90.3742 },
+    ],
+    breadcrumbs: [],
+    timeline: [
+      {
+        id: "tl-leh-1",
+        time: "11:00 AM",
+        title: "Dispatched from Studio",
+        location_name: "Dhanmondi 27",
+        status: "MOVING",
+        lat: 23.7538,
+        lng: 90.3762,
+      },
+      {
+        id: "tl-leh-2",
+        time: "11:15 AM",
+        title: "Stationary at Venue",
+        location_name: "White Hall Convention Center",
+        status: "STATIONARY",
+        lat: 23.7461,
+        lng: 90.3742,
+        is_current: true,
+      },
+    ],
+  },
+
+  // 2. Vehicles: BMW M5 Competition
   {
     id: "session-bmw-m5",
     booking_id: "bk-bmw-m5-dhaka",
@@ -200,6 +259,7 @@ export const INITIAL_DEMO_FLEET: TrackingSessionItem[] = [
     ],
   },
 
+  // 3. Motorcycles: Honda CBR 650R
   {
     id: "session-honda-cbr",
     booking_id: "bk-honda-cbr-650",
@@ -255,122 +315,7 @@ export const INITIAL_DEMO_FLEET: TrackingSessionItem[] = [
     ],
   },
 
-  {
-    id: "session-toyota-premio",
-    booking_id: "bk-premio-2021",
-    product_id: "prod-toyota-premio",
-    product_title: "Toyota Premio F Package (2021) — Pearl White",
-    product_image: "https://images.unsplash.com/photo-1549399542-7e3f8b79c341?auto=format&fit=crop&w=800&q=80",
-    category: "vehicles",
-    renter_name: "Mahmudul Hasan",
-    rental_period: "21 Sep – 26 Sep, 2026",
-    start_lat: 23.8433,
-    start_lng: 90.3978,
-    start_location_name: "Airport Road, Kurmitola",
-    start_time: "08:30 AM",
-    current_lat: 23.8785,
-    current_lng: 90.3762,
-    current_location_name: "Sector 7 Plaza, Uttara",
-    speed_kmh: 0.0,
-    heading_deg: 0.0,
-    heading_cardinal: "N",
-    distance_travelled_km: 12.8,
-    movement_status: "STATIONARY",
-    stationary_duration_seconds: 1080, // 18 minutes
-    last_updated: "1 min ago",
-    signal_status: "GOOD",
-    battery_pct: 100,
-    battery_label: "12V Hardwire In-Vehicle",
-    scenario_id: "scenario-4-uttara-park",
-    travelled_path: [
-      { lat: 23.8433, lng: 90.3978 },
-      { lat: 23.8521, lng: 90.3925 },
-      { lat: 23.8640, lng: 90.3882 },
-      { lat: 23.8715, lng: 90.3831 },
-      { lat: 23.8759, lng: 90.3795 },
-      { lat: 23.8785, lng: 90.3762 },
-    ],
-    breadcrumbs: [],
-    timeline: [
-      {
-        id: "tl-pr-1",
-        time: "08:30 AM",
-        title: "Tracking Started",
-        location_name: "Airport Road",
-        status: "MOVING",
-        lat: 23.8433,
-        lng: 90.3978,
-      },
-      {
-        id: "tl-pr-2",
-        time: "08:48 AM",
-        title: "Stationary Detected",
-        location_name: "Uttara Sector 7",
-        status: "STATIONARY",
-        lat: 23.8785,
-        lng: 90.3762,
-        is_current: true,
-      },
-    ],
-  },
-
-  {
-    id: "session-fashion-lehenga",
-    booking_id: "bk-fashion-lehenga-01",
-    product_id: "prod-bridal-lehenga",
-    product_title: "Handcrafted Bridal Zardosi Silk Lehenga (Emerald Green & Gold)",
-    product_image: "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=800&q=80",
-    category: "fashion",
-    renter_name: "Shohidul Islam",
-    rental_period: "24 Sep – 27 Sep, 2026",
-    start_lat: 23.7538,
-    start_lng: 90.3762,
-    start_location_name: "Dhanmondi Road 27",
-    start_time: "11:00 AM",
-    current_lat: 23.7461,
-    current_lng: 90.3742,
-    current_location_name: "White Hall Convention Center, Dhanmondi",
-    speed_kmh: 0.0,
-    heading_deg: 0.0,
-    heading_cardinal: "S",
-    distance_travelled_km: 2.1,
-    movement_status: "STATIONARY",
-    stationary_duration_seconds: 720, // 12 minutes
-    last_updated: "2 mins ago",
-    signal_status: "EXCELLENT",
-    battery_pct: 94,
-    battery_label: "Discreet CR2032 Micro Asset Tag",
-    scenario_id: "scenario-2-dhanmondi-stop",
-    travelled_path: [
-      { lat: 23.7538, lng: 90.3762 },
-      { lat: 23.7512, lng: 90.3745 },
-      { lat: 23.7485, lng: 90.3769 },
-      { lat: 23.7461, lng: 90.3742 },
-    ],
-    breadcrumbs: [],
-    timeline: [
-      {
-        id: "tl-leh-1",
-        time: "11:00 AM",
-        title: "Dispatched from Studio",
-        location_name: "Dhanmondi 27",
-        status: "MOVING",
-        lat: 23.7538,
-        lng: 90.3762,
-      },
-      {
-        id: "tl-leh-2",
-        time: "11:15 AM",
-        title: "Stationary at Venue",
-        location_name: "White Hall Convention Center",
-        status: "STATIONARY",
-        lat: 23.7461,
-        lng: 90.3742,
-        is_current: true,
-      },
-    ],
-  },
-
+  // 4. Cameras & Cinema Equipment: Sony Alpha A7 IV
   {
     id: "session-camera-sony",
     booking_id: "bk-sony-alpha-a7",
@@ -457,3 +402,22 @@ export const INITIAL_DEMO_FLEET: TrackingSessionItem[] = [
     ],
   },
 ];
+
+/**
+ * Returns the best-style simulation scenario automatically for a category.
+ */
+export function getCategoryDefaultScenario(category: string): string {
+  switch (category) {
+    case "fashion":
+      return "scenario-2-dhanmondi-stop";
+    case "motorcycles":
+      return "scenario-3-mirpur-signal-loss";
+    case "cameras":
+      return "scenario-5-stationary";
+    case "electronics":
+      return "scenario-4-uttara-park";
+    case "vehicles":
+    default:
+      return "scenario-1-banani-cruise";
+  }
+}
