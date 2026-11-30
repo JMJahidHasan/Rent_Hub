@@ -75,10 +75,33 @@ function OwnerGpsTrackingContent() {
               title.includes("dress") ||
               title.includes("bridal") ||
               title.includes("fashion") ||
-              title.includes("apparel");
-            const isBike = title.includes("cbr") || title.includes("bike") || title.includes("motorcycle");
-            const isCamera = title.includes("camera") || title.includes("sony") || title.includes("lens");
-            const isElectronics = title.includes("macbook") || title.includes("laptop") || title.includes("ipad");
+              title.includes("apparel") ||
+              title.includes("tuxedo") ||
+              title.includes("suit") ||
+              title.includes("cloth");
+            const isBike =
+              title.includes("cbr") ||
+              title.includes("cb150") ||
+              title.includes("bike") ||
+              title.includes("motorcycle") ||
+              title.includes("racer") ||
+              title.includes("streetster") ||
+              title.includes("yamaha") ||
+              title.includes("scooter");
+            const isCamera =
+              title.includes("camera") ||
+              title.includes("sony") ||
+              title.includes("canon") ||
+              title.includes("lens") ||
+              title.includes("drone") ||
+              title.includes("cinema");
+            const isElectronics =
+              title.includes("macbook") ||
+              title.includes("laptop") ||
+              title.includes("ipad") ||
+              title.includes("playstation") ||
+              title.includes("ps5") ||
+              title.includes("quest");
 
             const cat = isFashion
               ? "fashion"
