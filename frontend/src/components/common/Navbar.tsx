@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -29,9 +29,10 @@ import { useAuthStore } from "@/features/auth/authStore";
 import { useWebSocket } from "@/providers/WebSocketProvider";
 import api from "@/lib/axios";
 import { Notification } from "@/types";
-import { useEffect } from "react";
 import CustomerAccountModal from "@/components/common/CustomerAccountModal";
 import { useWishlistStore } from "@/store/wishlistStore";
+import ProductSearchDropdown from "@/components/common/ProductSearchDropdown";
+import { useLiveProductSearch } from "@/lib/search";
 
 export default function Navbar() {
   const router = useRouter();
@@ -42,6 +43,19 @@ export default function Navbar() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [search, setSearch] = useState("");
+  const [liveSearchOpen, setLiveSearchOpen] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+  const { results: liveResults, loading: liveLoading } = useLiveProductSearch(search);
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setLiveSearchOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
   const { user, isAuthenticated, logout, activeRole, setActiveRole, toggleActiveRole } = useAuthStore();
   const { latestNotification } = useWebSocket();
   const wishlistCount = useWishlistStore((state) => state.items.length);
@@ -149,9 +163,10 @@ export default function Navbar() {
     }
   };
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSearchSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (search.trim()) {
+      setLiveSearchOpen(false);
       router.push(`/search?q=${encodeURIComponent(search.trim())}`);
     }
   };
@@ -177,29 +192,45 @@ export default function Navbar() {
           </Link>
 
           {/* Search Bar & Location */}
-          <form onSubmit={handleSearchSubmit} className="hidden md:flex items-center flex-1 max-w-xl mx-4 bg-slate-50 border border-slate-200 rounded-xl pl-3.5 pr-1.5 py-1.5 focus-within:bg-white focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/10 transition-all shadow-inner">
-            <Search size={16} className="text-slate-400 shrink-0 mr-2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search for anything (cars, laptops, apartments...)"
-              className="w-full bg-transparent text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 outline-none font-medium"
+          <div ref={searchBoxRef} className="hidden md:block relative flex-1 max-w-xl mx-4">
+            <form onSubmit={handleSearchSubmit} className="flex items-center w-full bg-slate-50 border border-slate-200 rounded-xl pl-3.5 pr-1.5 py-1.5 focus-within:bg-white focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/10 transition-all shadow-inner">
+              <Search size={16} className="text-slate-400 shrink-0 mr-2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setLiveSearchOpen(Boolean(e.target.value.trim()));
+                }}
+                onFocus={() => {
+                  if (search.trim()) setLiveSearchOpen(true);
+                }}
+                placeholder="Search for anything (cars, laptops, apartments...)"
+                className="w-full bg-transparent text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 outline-none font-medium"
+              />
+              <div className="w-px h-5 bg-slate-200 mx-2 shrink-0" />
+              <div className="flex items-center gap-1 text-xs font-semibold text-slate-600 shrink-0 hover:text-blue-600 cursor-pointer pr-1">
+                <MapPin size={14} className="text-slate-400" />
+                <span>Dhaka</span>
+                <ChevronDown size={12} className="text-slate-400" />
+              </div>
+              <button
+                type="submit"
+                className="ml-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:scale-95 text-white text-xs font-bold px-3.5 py-1.5 rounded-lg flex items-center gap-1 shadow-sm shadow-blue-500/20 transition-all shrink-0 cursor-pointer"
+              >
+                <span>Search</span>
+                <Search size={12} />
+              </button>
+            </form>
+            <ProductSearchDropdown
+              query={search}
+              results={liveResults}
+              loading={liveLoading}
+              isOpen={liveSearchOpen}
+              onSelect={() => setLiveSearchOpen(false)}
+              onExecuteSearch={() => handleSearchSubmit()}
             />
-            <div className="w-px h-5 bg-slate-200 mx-2 shrink-0" />
-            <div className="flex items-center gap-1 text-xs font-semibold text-slate-600 shrink-0 hover:text-blue-600 cursor-pointer pr-1">
-              <MapPin size={14} className="text-slate-400" />
-              <span>Dhaka</span>
-              <ChevronDown size={12} className="text-slate-400" />
-            </div>
-            <button
-              type="submit"
-              className="ml-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:scale-95 text-white text-xs font-bold px-3.5 py-1.5 rounded-lg flex items-center gap-1 shadow-sm shadow-blue-500/20 transition-all shrink-0 cursor-pointer"
-            >
-              <span>Search</span>
-              <Search size={12} />
-            </button>
-          </form>
+          </div>
 
           {/* Right Actions */}
           <div className="flex items-center gap-3 shrink-0">

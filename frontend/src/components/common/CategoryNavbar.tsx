@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { Search, MapPin, CarFront, LayoutDashboard, LogOut } from "lucide-react";
 import { useAuthStore } from "@/features/auth/authStore";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import ProductSearchDropdown from "@/components/common/ProductSearchDropdown";
+import { useLiveProductSearch } from "@/lib/search";
 
 export default function CategoryNavbar() {
   const { user, logout } = useAuthStore();
@@ -12,10 +14,24 @@ export default function CategoryNavbar() {
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [liveSearchOpen, setLiveSearchOpen] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+  const { results: liveResults, loading: liveLoading } = useLiveProductSearch(searchQuery);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setLiveSearchOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
+  const handleSearchSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (searchQuery.trim()) {
+      setLiveSearchOpen(false);
       router.push(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
     }
   };
@@ -44,7 +60,7 @@ export default function CategoryNavbar() {
       </Link>
 
       {/* Middle: Search */}
-      <div className="flex-1 max-w-2xl mx-6 hidden md:block">
+      <div ref={searchBoxRef} className="relative flex-1 max-w-2xl mx-6 hidden md:block">
         <form
           onSubmit={handleSearchSubmit}
           className="flex items-center bg-slate-50 border border-slate-200 rounded-xl pl-4 pr-1.5 py-1.5 focus-within:ring-2 focus-within:ring-violet-500/20 focus-within:border-violet-500 focus-within:bg-white transition-all shadow-xs"
@@ -53,7 +69,13 @@ export default function CategoryNavbar() {
           <input 
             type="text" 
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setLiveSearchOpen(Boolean(e.target.value.trim()));
+            }}
+            onFocus={() => {
+              if (searchQuery.trim()) setLiveSearchOpen(true);
+            }}
             placeholder="Search for anything (cars, laptops, apartments...)"
             className="bg-transparent border-none outline-none w-full px-3 text-xs sm:text-sm text-slate-700 placeholder:text-slate-400 font-medium"
           />
@@ -65,6 +87,14 @@ export default function CategoryNavbar() {
             <Search size={11} />
           </button>
         </form>
+        <ProductSearchDropdown
+          query={searchQuery}
+          results={liveResults}
+          loading={liveLoading}
+          isOpen={liveSearchOpen}
+          onSelect={() => setLiveSearchOpen(false)}
+          onExecuteSearch={() => handleSearchSubmit()}
+        />
       </div>
 
       {/* Right: Location & Profile */}

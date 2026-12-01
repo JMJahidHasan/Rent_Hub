@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import apiClient from "@/lib/axios";
 import { useWishlistStore } from "@/store/wishlistStore";
+import { matchesPrefix } from "@/lib/search";
 
 // ── Curated Showcase / Fallback Catalog ───────────────────────────────────────
 export interface SearchItem {
@@ -255,7 +256,10 @@ function SearchContent() {
     setLoading(true);
 
     const params: Record<string, any> = {};
-    if (searchQuery.trim()) params.q = searchQuery.trim();
+    if (searchQuery.trim()) {
+      params.search = searchQuery.trim();
+      params.q = searchQuery.trim();
+    }
     if (selectedCategory !== "all") params.category_slug = selectedCategory;
 
     apiClient
@@ -327,13 +331,9 @@ function SearchContent() {
 
     return allResults
       .filter((item) => {
-        // Query search
-        if (q) {
-          const matchTitle = item.title.toLowerCase().includes(q);
-          const matchCat = item.category.toLowerCase().includes(q);
-          const matchArea = item.area.toLowerCase().includes(q);
-          const matchCity = item.city.toLowerCase().includes(q);
-          if (!matchTitle && !matchCat && !matchArea && !matchCity) return false;
+        // Prefix query search (matches items starting with typed letter(s))
+        if (q && !matchesPrefix(q, item.title)) {
+          return false;
         }
 
         // City filter

@@ -17,6 +17,15 @@ from app.models.system_setting import SystemSetting
 from app.models.backup_snapshot import BackupSnapshot
 from app.models.offer_campaign import OfferCampaign
 from app.models.gps import GpsTrackingSession, GpsTelemetryLog
+from app.models.gps_tracking import (
+    GPSDevice,
+    TrackingSession,
+    GPSReading,
+    TrackingEvent,
+    TrackingAlert,
+    SimulationScenario,
+    SimulationState,
+)
 
 __all__ = [
     "User",
@@ -50,4 +59,11 @@ __all__ = [
     "OfferCampaign",
     "GpsTrackingSession",
     "GpsTelemetryLog",
+    "GPSDevice",
+    "TrackingSession",
+    "GPSReading",
+    "TrackingEvent",
+    "TrackingAlert",
+    "SimulationScenario",
+    "SimulationState",
 ]

@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { matchesPrefix } from "@/lib/search";
 import {
   Bell,
   Check,
@@ -148,10 +149,9 @@ export default function NotificationsPage() {
       // Read/Unread filter
       if (filterRead === "unread" && n.is_read) return false;
       if (filterRead === "read" && !n.is_read) return false;
-      // Search query
+      // Search query (prefix match)
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        return n.title.toLowerCase().includes(q) || n.body.toLowerCase().includes(q);
+        return matchesPrefix(searchQuery, n.title);
       }
       return true;
     });

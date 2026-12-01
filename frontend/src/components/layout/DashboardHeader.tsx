@@ -23,13 +23,15 @@ import {
   Users,
   Loader2,
   X,
-  ExternalLink
+  ExternalLink,
+  ArrowRight
 } from "lucide-react";
 import { useAuthStore } from "@/features/auth/authStore";
 import { useCartStore } from "@/store/cartStore";
 import { NotificationDropdown } from "./NotificationDropdown";
 import CustomerAccountModal from "@/components/common/CustomerAccountModal";
 import apiClient from "@/lib/axios";
+import { matchesPrefix } from "@/lib/search";
 
 /**
  * DashboardHeader — global top bar used across authenticated pages.
@@ -68,9 +70,10 @@ export default function DashboardHeader() {
 
   const isAdminMode = isAdminUser && (activeRole === "admin" || pathname.startsWith("/admin"));
 
-  // Debounced omni-search
+  // Debounced omni-search (triggers from the very first character across Admin, Owner, and Customer modes)
   useEffect(() => {
-    if (!isAdminUser || !search || search.trim().length < 2) {
+    const trimmed = search.trim();
+    if (!trimmed || trimmed.length < 1) {
       setOmniResults({ bookings: [], listings: [], users: [], payouts: [] });
       setOmniLoading(false);
       return;
@@ -79,11 +82,40 @@ export default function DashboardHeader() {
     const timer = setTimeout(async () => {
       try {
         setOmniLoading(true);
-        const res = await apiClient.get("/analytics/admin-omni-search", {
-          params: { q: search.trim() },
-        });
-        if (res.data?.results) {
-          setOmniResults(res.data.results);
+        if (isAdminMode) {
+          const res = await apiClient.get("/analytics/admin/omni-search", {
+            params: { q: trimmed },
+          });
+          if (res.data?.results) {
+            setOmniResults(res.data.results);
+            setOmniOpen(true);
+          }
+        } else if (activeRole === "owner") {
+          const res = await apiClient.get("/analytics/owner-omni-search", {
+            params: { q: trimmed, owner_id: user?.id },
+          });
+          if (res.data?.results) {
+            setOmniResults(res.data.results);
+            setOmniOpen(true);
+          }
+        } else {
+          // Customer mode live prefix product search
+          const res = await apiClient.get("/products", {
+            params: { search: trimmed, limit: 8 },
+          });
+          const raw = Array.isArray(res.data) ? res.data : [];
+          const listings = raw
+            .filter((p: any) => matchesPrefix(trimmed, p.title))
+            .map((p: any) => ({
+              id: p.id,
+              slug: p.slug,
+              title: p.title,
+              category: p.category_name || "Rental",
+              price_per_day: Number(p.price_per_day || 0),
+              status: p.status || "LIVE",
+              href: `/listings/${p.slug || p.id}`,
+            }));
+          setOmniResults({ bookings: [], listings, users: [], payouts: [] });
           setOmniOpen(true);
         }
       } catch (e) {
@@ -91,10 +123,10 @@ export default function DashboardHeader() {
       } finally {
         setOmniLoading(false);
       }
-    }, 280);
+    }, 180);
 
     return () => clearTimeout(timer);
-  }, [search, isAdminUser]);
+  }, [search, isAdminMode, activeRole, user?.id]);
 
   // Click outside to close omni-search
   useEffect(() => {
@@ -132,12 +164,16 @@ export default function DashboardHeader() {
     if (e) e.preventDefault();
     if (!search.trim()) return;
     setOmniOpen(false);
+    const q = search.trim();
     if (isAdminMode) {
-      router.push(`/admin/listings?search=${encodeURIComponent(search.trim())}`);
+      router.push(`/admin/listings?search=${encodeURIComponent(q)}`);
     } else if (activeRole === "owner") {
-      router.push(`/listings?search=${encodeURIComponent(search.trim())}`);
+      router.push(`/listings?search=${encodeURIComponent(q)}`);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("owner-search", { detail: q }));
+      }
     } else {
-      router.push(`/search?q=${encodeURIComponent(search.trim())}`);
+      router.push(`/search?q=${encodeURIComponent(q)}`);
     }
   };
 
@@ -190,8 +226,8 @@ export default function DashboardHeader() {
           </button>
         </form>
 
-        {/* Admin Omni-Search Live Results Popover */}
-        {isAdminUser && omniOpen && (
+        {/* Omni-Search Live Results Popover (Admin & Owner Mode) */}
+        {omniOpen && (
           <div className="absolute left-0 top-full mt-2 w-full min-w-[360px] bg-white dark:bg-[#131929] rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 py-3 z-50 animate-in fade-in slide-in-from-top-2 duration-150 max-h-[460px] overflow-y-auto">
             <div className="px-4 pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-bold text-slate-400">
               <span>QUICK RESULTS FOR "{search}"</span>
@@ -200,7 +236,7 @@ export default function DashboardHeader() {
 
             {totalResultsCount === 0 && !omniLoading ? (
               <div className="p-6 text-center text-xs text-slate-500">
-                No matching bookings, listings, users, or payouts found.
+                No matching bookings, listings, or payouts found.
               </div>
             ) : null}
 
@@ -213,7 +249,7 @@ export default function DashboardHeader() {
                 {omniResults.bookings.map((b) => (
                   <Link
                     key={b.id}
-                    href={b.href}
+                    href={isAdminMode ? b.href : `/bookings`}
                     onClick={() => setOmniOpen(false)}
                     className="px-4 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between text-xs transition-colors"
                   >
@@ -238,13 +274,24 @@ export default function DashboardHeader() {
                 {omniResults.listings.map((l) => (
                   <Link
                     key={l.id}
-                    href={l.href}
-                    onClick={() => setOmniOpen(false)}
+                    href={
+                      isAdminMode || activeRole === "owner"
+                        ? isAdminMode
+                          ? l.href
+                          : `/listings?search=${encodeURIComponent(l.title)}`
+                        : l.href
+                    }
+                    onClick={() => {
+                      setOmniOpen(false);
+                      if (!isAdminMode && activeRole === "owner" && typeof window !== "undefined") {
+                        window.dispatchEvent(new CustomEvent("owner-search", { detail: l.title }));
+                      }
+                    }}
                     className="px-4 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between text-xs transition-colors"
                   >
                     <div className="truncate mr-2">
                       <p className="font-bold text-slate-900 dark:text-white truncate">{l.title}</p>
-                      <p className="text-[10px] text-slate-400">৳{l.price_per_day}/day</p>
+                      <p className="text-[10px] text-slate-400">৳{l.price_per_day}/day {l.category ? `• ${l.category}` : ""}</p>
                     </div>
                     <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-600 dark:text-amber-400 uppercase shrink-0">
                       {l.status}
@@ -255,7 +302,7 @@ export default function DashboardHeader() {
             )}
 
             {/* Users */}
-            {omniResults.users.length > 0 && (
+            {isAdminMode && omniResults.users.length > 0 && (
               <div className="py-2 border-t border-slate-100 dark:border-slate-800">
                 <p className="px-4 text-[10px] font-extrabold text-emerald-500 uppercase tracking-wider mb-1 flex items-center gap-1.5">
                   <Users size={12} /> Users
@@ -303,6 +350,18 @@ export default function DashboardHeader() {
                 ))}
               </div>
             )}
+
+            {/* Quick Search Action Link */}
+            <div className="px-4 pt-2.5 mt-1 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => handleExecuteSearch()}
+                className="text-xs font-bold text-violet-600 dark:text-violet-400 hover:text-violet-700 flex items-center gap-1.5 cursor-pointer py-1"
+              >
+                <span>Search all listings for "{search}"</span>
+                <ArrowRight size={13} />
+              </button>
+            </div>
           </div>
         )}
       </div>

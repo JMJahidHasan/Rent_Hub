@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { matchesPrefix } from "@/lib/search";
 import {
   Scale,
   Search,
@@ -148,19 +149,17 @@ export default function AdminDisputesPage() {
     }
   };
 
-  // Filter disputes by search
-  const filteredDisputes = disputes.filter((d) => {
-    if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      d.dispute_code.toLowerCase().includes(q) ||
-      d.booking_code.toLowerCase().includes(q) ||
-      d.item_title.toLowerCase().includes(q) ||
-      d.customer.name.toLowerCase().includes(q) ||
-      d.owner.name.toLowerCase().includes(q) ||
-      d.reason.toLowerCase().includes(q)
-    );
-  });
+  // Filter disputes by prefix search
+  const filteredDisputes = disputes.filter((d) =>
+    matchesPrefix(
+      searchQuery,
+      d.dispute_code,
+      d.booking_code,
+      d.item_title,
+      d.customer.name,
+      d.owner.name
+    )
+  );
 
   return (
     <div className="space-y-6 font-sans">

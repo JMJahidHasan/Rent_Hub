@@ -7,6 +7,7 @@ import AppShell from "@/components/layout/AppShell";
 import { Heart, Trash2, ArrowLeft, Filter, Search, ShoppingBag, MapPin, Star } from "lucide-react";
 import { useWishlistStore } from "@/store/wishlistStore";
 import { useAuthStore } from "@/features/auth/authStore";
+import { matchesPrefix } from "@/lib/search";
 
 export default function WishlistPage() {
   const router = useRouter();
@@ -30,10 +31,7 @@ export default function WishlistPage() {
     const matchesCat =
       selectedCat === "all" ||
       (item.category && item.category.toLowerCase().includes(selectedCat.toLowerCase()));
-    const matchesSearch =
-      !searchQuery ||
-      item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (item.location && item.location.toLowerCase().includes(searchQuery.toLowerCase()));
+    const matchesSearch = matchesPrefix(searchQuery, item.title);
     return matchesCat && matchesSearch;
   });
 

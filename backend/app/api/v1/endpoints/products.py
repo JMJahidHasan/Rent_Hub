@@ -3,7 +3,7 @@ import uuid
 from typing import Optional
 from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update, func
+from sqlalchemy import select, update, func, or_
 from sqlalchemy.orm import selectinload
 
 from app.database.session import get_db
@@ -71,6 +71,8 @@ async def get_products(
     status: str = Query("APPROVED"),
     owner_id: str = Query(None),
     category_slug: str = Query(None),
+    search: Optional[str] = Query(None),
+    q: Optional[str] = Query(None),
     limit: int = Query(60, le=200),
     db: AsyncSession = Depends(get_db)
 ):
@@ -111,6 +113,11 @@ async def get_products(
             stmt = stmt.where(Product.owner_id == UUID(owner_id))
         except Exception:
             stmt = stmt.where(Product.owner_id == owner_id)
+
+    search_input = search if (search and search.strip()) else q
+    if search_input and search_input.strip():
+        term = f"{search_input.strip()}%"
+        stmt = stmt.where(Product.title.ilike(term))
         
     stmt = stmt.order_by(Product.created_at.desc()).limit(limit)
     

@@ -20,6 +20,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import apiClient from "@/lib/axios";
+import { matchesPrefix } from "@/lib/search";
 
 interface StaffItem {
   id: string;
@@ -112,11 +113,9 @@ export default function AdminStaffPage() {
     }
   };
 
-  const filteredStaff = staff.filter((s) => {
-    if (!searchQuery.trim()) return true;
-    const term = searchQuery.toLowerCase();
-    return s.name.toLowerCase().includes(term) || s.email.toLowerCase().includes(term) || s.role.toLowerCase().includes(term);
-  });
+  const filteredStaff = staff.filter((s) =>
+    matchesPrefix(searchQuery, s.name, s.email, s.role)
+  );
 
   return (
     <div className="space-y-6 pb-16 font-sans text-slate-800">

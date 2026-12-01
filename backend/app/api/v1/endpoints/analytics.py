@@ -2,12 +2,13 @@ from typing import Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, text, or_, and_, case
+from sqlalchemy import select, func, text, or_, and_, case, String
 from sqlalchemy.orm import selectinload
 from datetime import datetime, timedelta, timezone
 
 import asyncio
 from app.database.session import get_db, AsyncSessionLocal
+from app.auth.dependencies import get_current_user_optional
 from app.models.product import Product, ProductImage
 from app.models.booking import Booking, Dispute
 from app.models.user import User, Role, user_roles
@@ -1361,7 +1362,7 @@ async def get_admin_audit_logs(
     if severity and severity.lower() != "all":
         clauses.append(func.lower(AuditLog.severity) == severity.lower())
     if search and search.strip():
-        term = f"%{search.strip().lower()}%"
+        term = f"{search.strip().lower()}%"
         clauses.append(or_(
             func.lower(AuditLog.title).ilike(term),
             func.lower(AuditLog.admin_name).ilike(term),
@@ -1527,17 +1528,19 @@ async def create_manual_backup(db: AsyncSession = Depends(get_db)):
 
 @router.get("/admin/omni-search")
 async def admin_omni_search(
-    q: str = Query(..., min_length=2, description="Search query across bookings, listings, users, payouts"),
+    q: str = Query(..., min_length=1, description="Prefix search query across bookings, listings, users, payouts"),
     db: AsyncSession = Depends(get_db)
 ):
-    query_str = f"%{q.strip()}%"
+    raw_q = q.strip()
+    query_str = f"{raw_q}%"
+    booking_code_term = f"{raw_q[3:].strip()}%" if raw_q.upper().startswith("RH-") else query_str
     
-    # 1. Search Users
+    # 1. Search Users (prefix on first name, last name, email, or phone)
     users_stmt = select(User).where(
         or_(
-            User.email.ilike(query_str),
             User.first_name.ilike(query_str),
             User.last_name.ilike(query_str),
+            User.email.ilike(query_str),
             User.phone.ilike(query_str)
         )
     ).limit(5)
@@ -1554,14 +1557,9 @@ async def admin_omni_search(
         for u in users_res.all()
     ]
     
-    # 2. Search Listings
+    # 2. Search Listings (prefix on title)
     products_stmt = select(Product).options(selectinload(Product.images)).where(
-        or_(
-            Product.title.ilike(query_str),
-            Product.slug.ilike(query_str),
-            Product.area.ilike(query_str),
-            Product.city.ilike(query_str)
-        )
+        Product.title.ilike(query_str)
     ).limit(5)
     products_res = await db.scalars(products_stmt)
     listings = [
@@ -1576,13 +1574,14 @@ async def admin_omni_search(
         for p in products_res.all()
     ]
     
-    # 3. Search Bookings
+    # 3. Search Bookings (prefix on booking ID or item title)
     bookings_stmt = select(Booking).options(
         selectinload(Booking.product),
-        selectinload(Booking.customer)
+        selectinload(Booking.renter)
     ).where(
         or_(
-            Booking.id.cast(String).ilike(query_str)
+            Booking.id.cast(String).ilike(booking_code_term),
+            Booking.product.has(Product.title.ilike(query_str))
         )
     ).limit(5)
     try:
@@ -1592,7 +1591,7 @@ async def admin_omni_search(
                 "id": str(b.id),
                 "code": f"RH-{str(b.id)[:8].upper()}",
                 "item_name": b.product.title if b.product else "Rental Item",
-                "customer_name": f"{b.customer.first_name} {b.customer.last_name}" if b.customer else "Customer",
+                "customer_name": f"{b.renter.first_name} {b.renter.last_name}" if b.renter else "Customer",
                 "amount": float(b.total_amount) if b.total_amount else 0.0,
                 "status": b.status,
                 "href": f"/admin/bookings?search={str(b.id)[:8]}"
@@ -1602,12 +1601,12 @@ async def admin_omni_search(
     except Exception:
         bookings = []
     
-    # 4. Search Payouts
+    # 4. Search Payouts (prefix on payout ID, account name, account number)
     payouts_stmt = select(Payout).where(
         or_(
             Payout.payout_id.ilike(query_str),
-            Payout.account_number.ilike(query_str),
-            Payout.account_name.ilike(query_str)
+            Payout.account_name.ilike(query_str),
+            Payout.account_number.ilike(query_str)
         )
     ).limit(5)
     payouts_res = await db.scalars(payouts_stmt)
@@ -1633,6 +1632,121 @@ async def admin_omni_search(
             "payouts": payouts
         }
     }
+
+
+@router.get("/owner-omni-search")
+async def owner_omni_search(
+    q: str = Query(..., min_length=1, description="Prefix search owner's listings, bookings, payouts"),
+    owner_id: Optional[str] = Query(None),
+    current_user: Optional[User] = Depends(get_current_user_optional),
+    db: AsyncSession = Depends(get_db)
+):
+    raw_q = q.strip()
+    query_str = f"{raw_q}%"
+    booking_code_term = f"{raw_q[3:].strip()}%" if raw_q.upper().startswith("RH-") else query_str
+    
+    # Resolve target owner ID
+    target_owner_id = None
+    if current_user:
+        target_owner_id = current_user.id
+    elif owner_id and owner_id != "undefined":
+        try:
+            target_owner_id = UUID(owner_id)
+        except Exception:
+            target_owner_id = None
+
+    if not target_owner_id:
+        # Fallback to first active product owner if available for testing
+        first_owner = await db.scalar(select(Product.owner_id).limit(1))
+        target_owner_id = first_owner
+
+    # 1. Search Owner's Listings (prefix on title)
+    products_stmt = select(Product).options(
+        selectinload(Product.images),
+        selectinload(Product.category)
+    ).where(
+        Product.owner_id == target_owner_id,
+        Product.title.ilike(query_str)
+    ).limit(8)
+    products_res = await db.scalars(products_stmt)
+    listings = [
+        {
+            "id": str(p.id),
+            "title": p.title,
+            "category": p.category.name if p.category else "Item",
+            "price_per_day": float(p.price_per_day),
+            "status": p.status,
+            "is_active": p.is_active,
+            "image": p.images[0].url if p.images else None,
+            "href": f"/listings?search={p.title}"
+        }
+        for p in products_res.all()
+    ]
+
+    # 2. Search Owner's Bookings (prefix on booking ID or item title)
+    bookings_stmt = select(Booking).options(
+        selectinload(Booking.product),
+        selectinload(Booking.renter)
+    ).where(
+        Booking.owner_id == target_owner_id,
+        or_(
+            Booking.id.cast(String).ilike(booking_code_term),
+            Booking.product.has(Product.title.ilike(query_str))
+        )
+    ).limit(6)
+    try:
+        bookings_res = await db.scalars(bookings_stmt)
+        bookings = [
+            {
+                "id": str(b.id),
+                "code": f"RH-{str(b.id)[:8].upper()}",
+                "item_name": b.product.title if b.product else "Rental Item",
+                "customer_name": f"{b.renter.first_name} {b.renter.last_name}" if b.renter else "Renter",
+                "amount": float(b.total_amount) if b.total_amount else 0.0,
+                "status": b.status,
+                "href": f"/bookings"
+            }
+            for b in bookings_res.all()
+        ]
+    except Exception:
+        bookings = []
+
+    # 3. Search Owner's Payouts (prefix on payout ID, account name, account number)
+    payouts_stmt = select(Payout).where(
+        Payout.owner_id == target_owner_id,
+        or_(
+            Payout.payout_id.ilike(query_str),
+            Payout.account_name.ilike(query_str),
+            Payout.account_number.ilike(query_str)
+        )
+    ).limit(5)
+    try:
+        payouts_res = await db.scalars(payouts_stmt)
+        payouts = [
+            {
+                "id": str(py.id),
+                "payout_id": py.payout_id,
+                "account_name": py.account_name or "Host",
+                "net_amount": float(py.net_amount),
+                "status": py.status,
+                "href": f"/payouts"
+            }
+            for py in payouts_res.all()
+        ]
+    except Exception:
+        payouts = []
+
+    return {
+        "query": q,
+        "total_results": len(listings) + len(bookings) + len(payouts),
+        "results": {
+            "listings": listings,
+            "bookings": bookings,
+            "payouts": payouts,
+            "users": []
+        }
+    }
+
 
 
 

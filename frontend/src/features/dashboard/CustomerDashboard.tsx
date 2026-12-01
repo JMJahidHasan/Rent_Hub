@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useAuthStore } from "@/features/auth/authStore";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -19,6 +19,8 @@ import { UpcomingBookingWidget } from "@/features/dashboard/components/UpcomingB
 import { DealsWidget } from "@/features/dashboard/components/DealsWidget";
 import apiClient from "@/lib/axios";
 import { useWishlistStore } from "@/store/wishlistStore";
+import ProductSearchDropdown from "@/components/common/ProductSearchDropdown";
+import { useLiveProductSearch } from "@/lib/search";
 
 /* ─── Bangladesh divisions data ───────────────────────────────────────────── */
 
@@ -56,7 +58,20 @@ export function CustomerDashboard() {
   const { hideLoader } = useTransitionStore();
 
   const [searchValue, setSearchValue] = useState("");
+  const [liveSearchOpen, setLiveSearchOpen] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+  const { results: liveResults, loading: liveLoading } = useLiveProductSearch(searchValue);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setLiveSearchOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
 
   // Fetch data
   useEffect(() => {
@@ -132,9 +147,10 @@ export function CustomerDashboard() {
     fetchData();
   }, [user?.id]);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSearchSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (searchValue.trim()) {
+      setLiveSearchOpen(false);
       router.push(`/search?q=${encodeURIComponent(searchValue.trim())}`);
     }
   };
@@ -168,26 +184,42 @@ export function CustomerDashboard() {
 
         {/* Top Header */}
         <header className="relative z-50 bg-white border-b border-gray-100 px-5 py-3 flex items-center gap-3 shrink-0 shadow-xs">
-          <form
-            onSubmit={handleSearchSubmit}
-            className="flex-1 flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-1.5 py-1.5 max-w-md focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-400 focus-within:bg-white transition-all shadow-xs"
-          >
-            <Search size={16} className="text-slate-400 shrink-0" />
-            <input
-              type="text"
-              value={searchValue}
-              onChange={(e) => setSearchValue(e.target.value)}
-              placeholder="Search for anything (cars, laptops, apartments...)"
-              className="bg-transparent outline-none text-xs sm:text-sm text-slate-700 placeholder:text-slate-400 w-full font-medium"
-            />
-            <button
-              type="submit"
-              className="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-xs font-bold px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 shadow-sm shadow-blue-500/20 transition-all shrink-0 cursor-pointer"
+          <div ref={searchBoxRef} className="relative flex-1 max-w-md">
+            <form
+              onSubmit={handleSearchSubmit}
+              className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-1.5 py-1.5 w-full focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-400 focus-within:bg-white transition-all shadow-xs"
             >
-              <span>Search</span>
-              <Search size={12} />
-            </button>
-          </form>
+              <Search size={16} className="text-slate-400 shrink-0" />
+              <input
+                type="text"
+                value={searchValue}
+                onChange={(e) => {
+                  setSearchValue(e.target.value);
+                  setLiveSearchOpen(Boolean(e.target.value.trim()));
+                }}
+                onFocus={() => {
+                  if (searchValue.trim()) setLiveSearchOpen(true);
+                }}
+                placeholder="Search for anything (cars, laptops, apartments...)"
+                className="bg-transparent outline-none text-xs sm:text-sm text-slate-700 placeholder:text-slate-400 w-full font-medium"
+              />
+              <button
+                type="submit"
+                className="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-xs font-bold px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 shadow-sm shadow-blue-500/20 transition-all shrink-0 cursor-pointer"
+              >
+                <span>Search</span>
+                <Search size={12} />
+              </button>
+            </form>
+            <ProductSearchDropdown
+              query={searchValue}
+              results={liveResults}
+              loading={liveLoading}
+              isOpen={liveSearchOpen}
+              onSelect={() => setLiveSearchOpen(false)}
+              onExecuteSearch={() => handleSearchSubmit()}
+            />
+          </div>
 
           <div className="flex-1" />
 

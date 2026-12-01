@@ -14,9 +14,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 
-import { SimulationTrackingProvider } from "@/features/tracking/providers/SimulationTrackingProvider";
-import { TrackingSessionItem, LatLng } from "@/features/tracking/types/tracking";
-import { getCategoryDefaultScenario } from "@/features/tracking/simulation/demoRoutes";
+import { TrackingSessionItem, LatLng, MovementStatus } from "@/features/tracking/types/tracking";
 import apiClient from "@/lib/axios";
 import TrackingSummary from "@/features/tracking/components/TrackingSummary";
 import TrackingMap from "@/features/tracking/components/TrackingMap";
@@ -25,6 +23,111 @@ import MovementTimeline from "@/features/tracking/components/MovementTimeline";
 import SimulationControls from "@/features/tracking/components/SimulationControls";
 import HistoryModal from "@/features/tracking/components/HistoryModal";
 
+function mapBackendSessionToItem(s: any): TrackingSessionItem {
+  const cat = (s.asset_category || "").toLowerCase();
+  const normalizedCat =
+    cat.includes("fashion") || cat.includes("cloth") || cat.includes("apparel") || cat.includes("lehenga")
+      ? "fashion"
+      : cat.includes("motorcycle") || cat.includes("bike") || cat.includes("cbr")
+      ? "motorcycles"
+      : cat.includes("camera") || cat.includes("sony")
+      ? "cameras"
+      : cat.includes("electronic") || cat.includes("tech") || cat.includes("laptop") || cat.includes("macbook")
+      ? "electronics"
+      : "vehicles";
+
+  const period =
+    s.rental_start_date && s.rental_end_date
+      ? `${new Date(s.rental_start_date).toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+        })} – ${new Date(s.rental_end_date).toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        })}`
+      : "Active Rental Period";
+
+  const startTimeStr = s.started_at
+    ? new Date(s.started_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : "09:00 AM";
+
+  const startPt: LatLng = {
+    lat: Number(s.starting_latitude),
+    lng: Number(s.starting_longitude),
+    name: s.start_location_name || "Starting Point",
+    time: startTimeStr,
+  };
+
+  const currentPt: LatLng = {
+    lat: Number(s.last_latitude),
+    lng: Number(s.last_longitude),
+    name: s.last_location_name || "Current Location",
+    time: "Just now",
+  };
+
+  return {
+    id: s.id,
+    device_code: s.device_code || "GPS-DEVICE-001",
+    booking_id: s.booking_id || s.id,
+    product_id: s.asset_id,
+    product_title: s.asset_title || "Rented Asset",
+    product_image: s.asset_image || "/images/placeholders/product.png",
+    category: normalizedCat,
+    renter_name: s.renter_name || "Active Renter",
+    rental_period: period,
+
+    start_lat: Number(s.starting_latitude),
+    start_lng: Number(s.starting_longitude),
+    start_location_name: s.start_location_name || "Starting Point",
+    start_time: startTimeStr,
+
+    current_lat: Number(s.last_latitude),
+    current_lng: Number(s.last_longitude),
+    current_location_name: s.last_location_name || "Current Location",
+    speed_kmh: Number(s.current_speed_kmh) || 0,
+    heading_deg: Number(s.current_heading) || 0,
+    heading_cardinal: s.heading_cardinal || "N",
+    distance_travelled_km: Number(s.total_distance_km) || 0,
+    movement_status: (s.movement_status as MovementStatus) || "STATIONARY",
+    stationary_duration_seconds: s.stationary_duration_seconds || 0,
+    last_updated: s.last_location_updated_at ? "Just now" : "Online",
+    signal_status: s.signal_status === "NO_SIGNAL" ? "LOST" : s.signal_status === "POOR" ? "WEAK" : "EXCELLENT",
+    battery_pct: s.battery_pct ?? 100,
+    battery_label:
+      normalizedCat === "fashion"
+        ? "BLE Asset Tag (Battery: 100%)"
+        : normalizedCat === "vehicles"
+        ? "12V Vehicle Hardwire GPS"
+        : "Rechargeable Asset Tracker",
+
+    scenario_id: s.device_code || "CITY_MOVEMENT",
+    travelled_path: [startPt, currentPt],
+    breadcrumbs: [],
+    timeline: [
+      {
+        id: "start",
+        time: startTimeStr,
+        title: "Started",
+        location_name: s.start_location_name || "Starting Point",
+        status: "STATIONARY",
+        lat: Number(s.starting_latitude),
+        lng: Number(s.starting_longitude),
+      },
+      {
+        id: "current",
+        time: "Currently Here",
+        title: s.movement_status === "MOVING" ? "On the Move" : "Stationary",
+        location_name: s.last_location_name || "Current Location",
+        status: (s.movement_status as MovementStatus) || "STATIONARY",
+        lat: Number(s.last_latitude),
+        lng: Number(s.last_longitude),
+        is_current: true,
+      },
+    ],
+  };
+}
+
 function OwnerGpsTrackingContent() {
   const { user } = useAuthStore();
   const searchParams = useSearchParams();
@@ -32,249 +135,303 @@ function OwnerGpsTrackingContent() {
   const targetCategory = searchParams.get("category");
   const targetTitle = searchParams.get("title");
 
-  const providerRef = useRef<SimulationTrackingProvider | null>(null);
-  if (!providerRef.current) {
-    providerRef.current = SimulationTrackingProvider.getInstance();
-  }
-  const provider = providerRef.current;
+  // Prevent URL query params from overriding user-selected tabs after initial mount
+  const initialSelectionDone = useRef(false);
 
   // Fleet state
-  const [fleet, setFleet] = useState<TrackingSessionItem[]>(() => provider.getAllSessions());
-  const [selectedId, setSelectedId] = useState<string>(() => fleet[0]?.id || "session-fashion-lehenga");
-  const [rentedItems, setRentedItems] = useState<TrackingSessionItem[]>([]);
-  const [showDemoFleet, setShowDemoFleet] = useState<boolean>(false);
+  const [fleet, setFleet] = useState<TrackingSessionItem[]>([]);
+  const [selectedId, setSelectedId] = useState<string>("");
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isRunning, setIsRunning] = useState<boolean>(true);
+
   const [viewMode, setViewMode] = useState<"live" | "history" | "geofence">("live");
   const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
   const [speedMultiplier, setSpeedMultiplier] = useState<0.5 | 1 | 2 | 5 | 10>(1);
   const [movementMode, setMovementMode] = useState<"realistic" | "fast_demo">("realistic");
   const [customTrailScrub, setCustomTrailScrub] = useState<LatLng[] | undefined>(undefined);
 
-  // Active selected session
-  const activeSession = fleet.find((s) => s.id === selectedId) || fleet[0];
-  const isRunning = provider.isRunning(activeSession.id);
-
-  // Load owner's actual rented items from bookings API
+  // 1. Initial Load of Database-Backed Tracking Sessions
   useEffect(() => {
-    async function loadOwnerRentedBookings() {
+    async function fetchSessions() {
       try {
-        const res = await apiClient.get("/bookings", {
-          params: { owner_id: user?.id, limit: 100 },
-        });
-        const list = Array.isArray(res.data) ? res.data : [];
-        const approved = list.filter((b: any) =>
-          ["approved", "active", "accepted"].includes(b.status?.toLowerCase())
-        );
+        setIsLoading(true);
+        const res = await apiClient.get("/tracking/sessions");
+        const data = Array.isArray(res.data) ? res.data : [];
 
-        if (approved.length > 0) {
-          const mappedSessions: TrackingSessionItem[] = approved.map((b: any) => {
-            const p = b.product;
-            const title = (p?.title || "").toLowerCase();
-            const isFashion =
-              title.includes("lehenga") ||
-              title.includes("saree") ||
-              title.includes("dress") ||
-              title.includes("bridal") ||
-              title.includes("fashion") ||
-              title.includes("apparel") ||
-              title.includes("tuxedo") ||
-              title.includes("suit") ||
-              title.includes("cloth");
-            const isBike =
-              title.includes("cbr") ||
-              title.includes("cb150") ||
-              title.includes("bike") ||
-              title.includes("motorcycle") ||
-              title.includes("racer") ||
-              title.includes("streetster") ||
-              title.includes("yamaha") ||
-              title.includes("scooter");
-            const isCamera =
-              title.includes("camera") ||
-              title.includes("sony") ||
-              title.includes("canon") ||
-              title.includes("lens") ||
-              title.includes("drone") ||
-              title.includes("cinema");
-            const isElectronics =
-              title.includes("macbook") ||
-              title.includes("laptop") ||
-              title.includes("ipad") ||
-              title.includes("playstation") ||
-              title.includes("ps5") ||
-              title.includes("quest");
+        if (data.length > 0) {
+          const mapped = data.map(mapBackendSessionToItem);
+          setFleet(mapped);
 
-            const cat = isFashion
-              ? "fashion"
-              : isBike
-              ? "motorcycles"
-              : isCamera
-              ? "cameras"
-              : isElectronics
-              ? "electronics"
-              : "vehicles";
-
-            const defaultScenario = getCategoryDefaultScenario(cat);
-            const template =
-              provider.getAllSessions().find((s) => s.category === cat) ||
-              provider.getAllSessions()[0];
-
-            const sessionItem: TrackingSessionItem = {
-              ...template,
-              id: `booking-${b.id}`,
-              booking_id: b.id,
-              product_id: p?.id || b.product_id,
-              product_title: p?.title || template.product_title,
-              product_image: p?.image_url || template.product_image,
-              category: cat,
-              renter_name: b.renter ? `${b.renter.first_name} ${b.renter.last_name}` : template.renter_name,
-              rental_period: b.start_date && b.end_date ? `${b.start_date} – ${b.end_date}` : template.rental_period,
-              scenario_id: defaultScenario,
-            };
-
-            provider.registerSession(sessionItem);
-            return sessionItem;
-          });
-
-          setRentedItems(mappedSessions);
-          setFleet(mappedSessions);
-
-          // Select matching booking or first rented item
-          if (targetBookingId) {
-            const match = mappedSessions.find(
-              (s) => s.booking_id === targetBookingId || s.id === `booking-${targetBookingId}` || s.id === targetBookingId
-            );
-            if (match) setSelectedId(match.id);
-            else setSelectedId(mappedSessions[0].id);
-          } else if (targetCategory || targetTitle) {
-            const match = mappedSessions.find((s) => {
-              if (targetCategory && s.category === targetCategory) return true;
-              if (targetTitle && s.product_title.toLowerCase().includes(targetTitle.toLowerCase())) return true;
-              return false;
-            });
-            if (match) setSelectedId(match.id);
-            else setSelectedId(mappedSessions[0].id);
-          } else {
-            setSelectedId(mappedSessions[0].id);
-          }
-        } else {
-          // If no active bookings in DB, show the category demo fleet
-          const allDemos = provider.getAllSessions();
-          setFleet(allDemos);
-          if (targetBookingId) {
-            const match = allDemos.find((s) => s.booking_id === targetBookingId || s.id === targetBookingId);
-            if (match) setSelectedId(match.id);
-            else setSelectedId(allDemos[0].id);
-          } else if (targetCategory || targetTitle) {
-            const match = allDemos.find((s) => {
-              if (targetCategory && s.category === targetCategory) return true;
-              if (targetTitle && s.product_title.toLowerCase().includes(targetTitle.toLowerCase())) return true;
-              return false;
-            });
-            if (match) setSelectedId(match.id);
-            else setSelectedId(allDemos[0].id);
-          } else {
-            setSelectedId(allDemos[0].id);
+          // Only apply URL param selection on first load
+          if (!initialSelectionDone.current) {
+            initialSelectionDone.current = true;
+            if (targetBookingId) {
+              const match = mapped.find(
+                (s) =>
+                  s.booking_id === targetBookingId ||
+                  s.id === targetBookingId ||
+                  s.id === `booking-${targetBookingId}`
+              );
+              setSelectedId(match ? match.id : mapped[0].id);
+            } else if (targetCategory || targetTitle) {
+              const match = mapped.find((s) => {
+                if (targetCategory && s.category === targetCategory) return true;
+                if (targetTitle && s.product_title.toLowerCase().includes(targetTitle.toLowerCase())) return true;
+                return false;
+              });
+              setSelectedId(match ? match.id : mapped[0].id);
+            } else {
+              setSelectedId(mapped[0].id);
+            }
           }
         }
       } catch (err) {
-        console.warn("Could not fetch owner bookings, falling back to demo fleet:", err);
+        console.warn("Failed to load /tracking/sessions from backend:", err);
+      } finally {
+        setIsLoading(false);
       }
     }
 
-    loadOwnerRentedBookings();
-  }, [user?.id, targetBookingId, targetCategory, targetTitle]);
+    fetchSessions();
+  }, [user?.id]);
 
-  // Subscribe to real-time simulation updates
+  // Active selected session
+  const activeSession = fleet.find((s) => s.id === selectedId) || fleet[0];
+
+  // 2. Fetch Stored Breadcrumb History from DB whenever selected session changes
   useEffect(() => {
-    const unsubscribe = provider.subscribe((payload) => {
-      setFleet((prev) =>
-        prev.map((item) => {
-          if (item.id !== payload.session_id) return item;
-          return {
-            ...item,
-            current_lat: payload.latitude,
-            current_lng: payload.longitude,
-            current_location_name: payload.location_label,
-            speed_kmh: payload.speed_kmh,
-            heading_deg: payload.heading,
-            distance_travelled_km: payload.distance_travelled_km,
-            movement_status: payload.movement_status,
-            stationary_duration_seconds: payload.stationary_duration_seconds,
-            last_updated: payload.last_updated,
-            signal_status: payload.signal_status,
-            battery_pct: payload.battery_pct ?? item.battery_pct,
-          };
-        })
-      );
-    });
+    if (!activeSession?.id) return;
 
+    let isMounted = true;
+    async function loadHistory() {
+      try {
+        const res = await apiClient.get(`/tracking/sessions/${activeSession.id}/history`);
+        if (!isMounted) return;
+
+        const readings = res.data?.readings;
+        if (Array.isArray(readings) && readings.length > 0) {
+          const recordedPts: LatLng[] = readings.map((r: any) => ({
+            lat: Number(r.latitude),
+            lng: Number(r.longitude),
+            name: r.location_name || `${Number(r.latitude).toFixed(4)}°N, ${Number(r.longitude).toFixed(4)}°E`,
+            time: new Date(r.recorded_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          }));
+
+          setFleet((prev) =>
+            prev.map((s) => {
+              if (s.id !== activeSession.id) return s;
+              return {
+                ...s,
+                travelled_path: recordedPts,
+              };
+            })
+          );
+        }
+      } catch (err) {
+        console.warn("Failed to load breadcrumb history:", err);
+      }
+    }
+
+    loadHistory();
     return () => {
-      unsubscribe();
+      isMounted = false;
     };
-  }, [provider]);
+  }, [activeSession?.id]);
+
+  // 3. Real-time Telemetry Polling & Live Updates (Every 2.5s from Database)
+  useEffect(() => {
+    if (!activeSession?.id) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await apiClient.get(`/tracking/sessions/${activeSession.id}/latest`);
+        const latest = res.data;
+        if (!latest) return;
+
+        setFleet((prev) =>
+          prev.map((s) => {
+            if (s.id !== activeSession.id) return s;
+
+            const newLat = Number(latest.latitude);
+            const newLng = Number(latest.longitude);
+            const newName = latest.location_name || s.current_location_name;
+
+            // Append to path if moved
+            const currentPath = [...s.travelled_path];
+            const lastPoint = currentPath[currentPath.length - 1];
+            if (!lastPoint || Math.abs(lastPoint.lat - newLat) > 0.00005 || Math.abs(lastPoint.lng - newLng) > 0.00005) {
+              currentPath.push({
+                lat: newLat,
+                lng: newLng,
+                name: newName,
+                time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              });
+            }
+
+            return {
+              ...s,
+              current_lat: newLat,
+              current_lng: newLng,
+              current_location_name: newName,
+              speed_kmh: Number(latest.speed_kmh) || 0,
+              heading_deg: Number(latest.heading) || 0,
+              heading_cardinal: latest.heading_cardinal || s.heading_cardinal,
+              distance_travelled_km: Number(latest.total_distance_km) || s.distance_travelled_km,
+              movement_status: (latest.movement_status as MovementStatus) || s.movement_status,
+              stationary_duration_seconds: latest.stationary_duration_seconds ?? s.stationary_duration_seconds,
+              battery_pct: latest.battery_pct ?? s.battery_pct,
+              signal_status: latest.signal_status === "NO_SIGNAL" ? "LOST" : "EXCELLENT",
+              last_updated: "Just now",
+              travelled_path: currentPath,
+            };
+          })
+        );
+      } catch (err) {
+        // Polling silent catch
+      }
+    }, 2500);
+
+    return () => clearInterval(interval);
+  }, [activeSession?.id]);
 
   // Dedicated selection handler that keeps URL in sync without bounce
   const handleSelectSession = (id: string) => {
     setCustomTrailScrub(undefined);
     setSelectedId(id);
-    const item = fleet.find((f) => f.id === id);
+    initialSelectionDone.current = true;
+
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
-      if (item?.booking_id) {
-        url.searchParams.set("booking_id", item.booking_id);
-      } else {
-        url.searchParams.delete("booking_id");
-      }
+      url.searchParams.delete("booking_id");
       url.searchParams.delete("category");
       url.searchParams.delete("title");
-      window.history.replaceState(null, "", url.toString());
+      window.history.replaceState(null, "", url.pathname);
     }
   };
 
-  // Control handlers
-  const handleTogglePlay = () => {
-    if (isRunning) {
-      provider.pauseSession(activeSession.id);
-    } else {
-      provider.resumeSession(activeSession.id);
+  // Control handlers — routed to backend simulation service
+  const handleTogglePlay = async () => {
+    if (!activeSession?.device_code) return;
+    const nextState = !isRunning;
+    setIsRunning(nextState);
+
+    try {
+      await apiClient.post(`/tracking/simulation/devices/${activeSession.device_code}/control`, {
+        action: nextState ? "resume" : "pause",
+      });
+    } catch (err) {
+      console.warn("Error toggling simulation:", err);
     }
   };
 
-  const handleStep = () => {
-    provider.stepSession(activeSession.id);
+  const handleStep = async () => {
+    try {
+      await apiClient.post("/tracking/simulation/tick");
+    } catch (err) {
+      console.warn("Error triggering step tick:", err);
+    }
   };
 
-  const handleReset = () => {
+  const handleReset = async () => {
+    if (!activeSession?.device_code) return;
     setCustomTrailScrub(undefined);
-    provider.resetSession(activeSession.id);
+
+    try {
+      await apiClient.post(`/tracking/simulation/devices/${activeSession.device_code}/control`, {
+        action: "reset",
+        reset_to_start: true,
+      });
+      // Re-fetch latest coordinates
+      const res = await apiClient.get(`/tracking/sessions/${activeSession.id}/latest`);
+      if (res.data) {
+        setFleet((prev) =>
+          prev.map((s) => {
+            if (s.id !== activeSession.id) return s;
+            return {
+              ...s,
+              current_lat: Number(res.data.latitude),
+              current_lng: Number(res.data.longitude),
+              current_location_name: res.data.location_name,
+              speed_kmh: 0,
+              movement_status: "STATIONARY",
+              travelled_path: [
+                {
+                  lat: Number(res.data.latitude),
+                  lng: Number(res.data.longitude),
+                  name: res.data.location_name,
+                },
+              ],
+            };
+          })
+        );
+      }
+    } catch (err) {
+      console.warn("Error resetting simulation:", err);
+    }
   };
 
-  const handleSetSpeed = (spd: 0.5 | 1 | 2 | 5 | 10) => {
+  const handleSetSpeed = async (spd: 0.5 | 1 | 2 | 5 | 10) => {
     setSpeedMultiplier(spd);
-    provider.setSpeedMultiplier(activeSession.id, spd);
+    if (!activeSession?.device_code) return;
+    try {
+      await apiClient.post(`/tracking/simulation/devices/${activeSession.device_code}/control`, {
+        action: "set_speed",
+        speed_multiplier: spd,
+      });
+    } catch (err) {
+      console.warn("Error setting speed:", err);
+    }
   };
 
   const handleSetMovementMode = (mode: "realistic" | "fast_demo") => {
     setMovementMode(mode);
-    provider.setMovementMode(activeSession.id, mode);
   };
 
-  const handleSetScenario = (scenarioId: string) => {
+  const handleSetScenario = async (scenarioId: string) => {
     setCustomTrailScrub(undefined);
-    provider.setScenario(activeSession.id, scenarioId);
+    if (!activeSession?.device_code) return;
+    try {
+      await apiClient.post(`/tracking/simulation/devices/${activeSession.device_code}/control`, {
+        action: "set_scenario",
+        scenario_id: scenarioId,
+      });
+    } catch (err) {
+      console.warn("Error switching scenario:", err);
+    }
   };
 
   const handleScrubHistory = (index: number) => {
-    if (index >= 0 && index < activeSession.travelled_path.length) {
+    if (activeSession && index >= 0 && index < activeSession.travelled_path.length) {
       const slice = activeSession.travelled_path.slice(0, index + 1);
       setCustomTrailScrub(slice);
     }
   };
 
+  if (isLoading && fleet.length === 0) {
+    return (
+      <AppShell>
+        <div className="p-12 text-center text-slate-500 font-sans min-h-screen bg-[#F8FAFC]">
+          <div className="w-8 h-8 border-4 border-violet-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          Connecting to Live GPS Asset Tracking Pipeline...
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (!activeSession) {
+    return (
+      <AppShell>
+        <div className="p-12 text-center text-slate-500 font-sans min-h-screen bg-[#F8FAFC]">
+          No active tracking sessions found. Please activate GPS tracking for rented items.
+        </div>
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell>
       <div className="p-4 sm:p-6 lg:p-8 font-sans text-slate-800 space-y-6 max-w-[1600px] mx-auto pb-24">
-        {/* ── Top Header Section (Matching reference design) ── */}
+        {/* ── Top Header Section ── */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <div className="w-12 h-12 rounded-2xl bg-violet-600 text-white flex items-center justify-center shadow-lg shadow-violet-200 shrink-0">
@@ -287,45 +444,36 @@ function OwnerGpsTrackingContent() {
                 </h1>
               </div>
               <p className="text-xs sm:text-sm text-slate-500 font-medium">
-                Know where your rented items are right now
+                Know where your rented items are right now (Database-Driven Live Telemetry)
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
-            {/* Simulation Mode Badge */}
+            {/* Simulation Status Badge */}
             <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-black shadow-xs">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Simulation Mode</span>
+              <span>PostgreSQL Ingestion Active</span>
               <Info size={13} className="text-emerald-600 cursor-pointer" />
             </div>
 
-            {/* Date Filter Pill */}
+            {/* Date Pill */}
             <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold shadow-xs">
               <Calendar size={13} className="text-slate-400" />
-              <span>Sep 25 - Oct 2, 2026</span>
+              <span>Dhaka Metro Area</span>
             </div>
           </div>
         </div>
 
-        {/* ── Fleet Item Switcher Pill Bar (Only shows items currently in rent) ── */}
+        {/* ── Fleet Item Switcher Pill Bar ── */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 max-w-full scrollbar-thin">
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1.5">
-            {rentedItems.length > 0 && !showDemoFleet ? (
-              <>
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                Rented Items ({rentedItems.length}):
-              </>
-            ) : (
-              <>
-                <Sparkles size={12} className="text-violet-500" />
-                Category Demos ({fleet.length}):
-              </>
-            )}
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            Rented Items ({fleet.length}):
           </span>
 
           {fleet.map((item) => {
-            const isSelected = item.id === selectedId;
+            const isSelected = item.id === activeSession.id;
             const categoryEmoji =
               item.category === "fashion"
                 ? "👗"
@@ -355,34 +503,19 @@ function OwnerGpsTrackingContent() {
                     isSelected ? "bg-white/20 text-white" : "bg-emerald-50 text-emerald-700 border border-emerald-200"
                   }`}
                 >
-                  {item.category === "fashion" ? "Fashion" : item.category === "motorcycles" ? "Bike" : item.category === "cameras" ? "Camera" : item.category === "electronics" ? "Tech" : "Vehicle"}
+                  {item.category === "fashion"
+                    ? "Fashion"
+                    : item.category === "motorcycles"
+                    ? "Bike"
+                    : item.category === "cameras"
+                    ? "Camera"
+                    : item.category === "electronics"
+                    ? "Tech"
+                    : "Vehicle"}
                 </span>
               </button>
             );
           })}
-
-          {/* Toggle between owner's rented items and explore category demos */}
-          {rentedItems.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                if (showDemoFleet) {
-                  setFleet(rentedItems);
-                  handleSelectSession(rentedItems[0].id);
-                  setShowDemoFleet(false);
-                } else {
-                  const allDemos = provider.getAllSessions();
-                  setFleet(allDemos);
-                  handleSelectSession(allDemos[0].id);
-                  setShowDemoFleet(true);
-                }
-              }}
-              className="ml-auto px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border border-violet-200 bg-violet-50 hover:bg-violet-100 text-violet-700 flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Sparkles size={13} />
-              {showDemoFleet ? "Show Rented Items Only" : "Explore Category Demos"}
-            </button>
-          )}
         </div>
 
         {/* ── Top Summary Metric Cards (4 Cards) ── */}
@@ -406,9 +539,7 @@ function OwnerGpsTrackingContent() {
               checkpoints={activeSession.timeline}
               category={activeSession.category}
               isMoving={activeSession.movement_status === "MOVING"}
-              onSelectLocation={(lat, lng) => {
-                // Focus location handled automatically
-              }}
+              onSelectLocation={() => {}}
             />
 
             {/* Simulation Controls & Fleet Selector */}
@@ -440,7 +571,7 @@ function OwnerGpsTrackingContent() {
           </div>
         </div>
 
-        {/* ── History & Route Playback Modal ── */}
+        {/* ── History & Route Playback Modal (Shows Place Names & Real Coordinates) ── */}
         <HistoryModal
           isOpen={isHistoryOpen}
           onClose={() => {
