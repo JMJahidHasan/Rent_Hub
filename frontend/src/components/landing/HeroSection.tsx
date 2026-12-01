@@ -10,6 +10,8 @@ import {
   TrendingUp, Users, Heart
 } from "lucide-react";
 import ParticleCanvas from "./ParticleCanvas";
+import ProductSearchDropdown from "@/components/common/ProductSearchDropdown";
+import { useLiveProductSearch } from "@/lib/search";
 
 // ── Rotating Headline Keywords ────────────────────────────────────────────────
 const ROTATING_WORDS = [
@@ -182,7 +184,20 @@ export function HeroSection() {
   const [wordIdx, setWordIdx] = useState(0);
   const [activeShowcase, setActiveShowcase] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
+  const [liveSearchOpen, setLiveSearchOpen] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+  const { results: liveResults, loading: liveLoading } = useLiveProductSearch(searchQuery);
   const [selectedCity, setSelectedCity] = useState("Dhaka");
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setLiveSearchOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
   const [placeholderIdx, setPlaceholderIdx] = useState(0);
   const [activityIdx, setActivityIdx] = useState(0);
 
@@ -210,8 +225,9 @@ export function HeroSection() {
     return () => clearInterval(interval);
   }, []);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSearchSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setLiveSearchOpen(false);
     const queryParam = searchQuery.trim() ? `q=${encodeURIComponent(searchQuery.trim())}` : "";
     const cityParam = selectedCity ? `city=${encodeURIComponent(selectedCity)}` : "";
     const params = [queryParam, cityParam].filter(Boolean).join("&");
@@ -351,10 +367,11 @@ export function HeroSection() {
 
         {/* ── Smart Interactive Search Bar ──────────────────────────────────── */}
         <motion.div
+          ref={searchBoxRef}
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.3 }}
-          className="max-w-3xl mx-auto mb-8"
+          className="relative max-w-3xl mx-auto mb-8 z-30"
         >
           <form
             onSubmit={handleSearchSubmit}
@@ -367,7 +384,13 @@ export function HeroSection() {
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setLiveSearchOpen(Boolean(e.target.value.trim()));
+                  }}
+                  onFocus={() => {
+                    if (searchQuery.trim()) setLiveSearchOpen(true);
+                  }}
                   placeholder={SEARCH_PLACEHOLDERS[placeholderIdx]}
                   className="w-full outline-none text-white placeholder-slate-400 bg-transparent text-sm sm:text-base font-medium"
                 />
@@ -401,6 +424,15 @@ export function HeroSection() {
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </motion.button>
           </form>
+
+          <ProductSearchDropdown
+            query={searchQuery}
+            results={liveResults}
+            loading={liveLoading}
+            isOpen={liveSearchOpen}
+            onSelect={() => setLiveSearchOpen(false)}
+            onExecuteSearch={() => handleSearchSubmit()}
+          />
 
           {/* Quick Category Tag Chips */}
           <div className="flex flex-wrap items-center justify-center gap-2 mt-4">

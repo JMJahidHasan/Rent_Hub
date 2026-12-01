@@ -18,6 +18,7 @@ import {
   Tag,
 } from "lucide-react";
 import apiClient from "@/lib/axios";
+import { matchesPrefix } from "@/lib/search";
 
 interface CategoryItem {
   id: string;
@@ -149,10 +150,7 @@ export default function AdminCategoriesPage() {
   };
 
   const filteredCategories = categories.filter((c) => {
-    const matchesSearch =
-      !searchQuery.trim() ||
-      c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.slug.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch = matchesPrefix(searchQuery, c.name, c.slug);
 
     const matchesStatus =
       statusFilter === "all" ||

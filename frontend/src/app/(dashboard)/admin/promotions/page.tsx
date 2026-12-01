@@ -19,6 +19,7 @@ import {
   Palette
 } from "lucide-react";
 import apiClient from "@/lib/axios";
+import { matchesPrefix } from "@/lib/search";
 
 interface PromotionItem {
   id: string;
@@ -190,11 +191,9 @@ export default function AdminPromotionsPage() {
     }
   };
 
-  const filteredPromos = promotions.filter(p => {
-    if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    return p.title.toLowerCase().includes(q) || (p.subtitle && p.subtitle.toLowerCase().includes(q));
-  });
+  const filteredPromos = promotions.filter((p) =>
+    matchesPrefix(searchQuery, p.title, p.subtitle)
+  );
 
   return (
     <div className="space-y-6 font-sans">

@@ -130,7 +130,7 @@ async def list_campaigns(
         clauses.append(OfferCampaign.placement == placement)
 
     if search and search.strip():
-        term = f"%{search.strip()}%"
+        term = f"{search.strip()}%"
         clauses.append(
             or_(
                 OfferCampaign.title.ilike(term),

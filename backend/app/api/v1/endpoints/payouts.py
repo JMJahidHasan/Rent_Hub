@@ -180,9 +180,9 @@ async def get_payouts_list(
     if method and method.lower() != "all":
         clauses.append(Payout.payout_method.ilike(f"%{method.strip()}%"))
 
-    # 4. Search Filter
+    # 4. Search Filter (prefix matching)
     if search and search.strip():
-        term = f"%{search.strip()}%"
+        term = f"{search.strip()}%"
         clauses.append(
             or_(
                 Payout.payout_id.ilike(term),

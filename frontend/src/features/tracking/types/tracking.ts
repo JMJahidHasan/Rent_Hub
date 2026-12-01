@@ -55,6 +55,7 @@ export interface TimelineCheckpoint {
 
 export interface TrackingSessionItem {
   id: string; // session id
+  device_code?: string;
   booking_id: string;
   product_id: string;
   product_title: string;

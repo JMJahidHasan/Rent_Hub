@@ -143,9 +143,9 @@ async def get_payments_list(
     if method and method.lower() != "all":
         clauses.append(Payment.payment_method.ilike(f"%{method.strip()}%"))
 
-    # 3. Search filter
+    # 3. Search filter (prefix matching)
     if search and search.strip():
-        term = f"%{search.strip()}%"
+        term = f"{search.strip()}%"
         clauses.append(
             or_(
                 Payment.transaction_id.ilike(term),

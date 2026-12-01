@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { matchesPrefix } from "@/lib/search";
 import {
   Calendar,
   Search,
@@ -177,12 +178,12 @@ export default function AdminBookingsPage() {
     if (activeTab === "cancelled" && !["cancelled", "rejected", "refunded"].includes(s)) return false;
 
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const code = b.id.toLowerCase();
-      const itemTitle = b.product?.title?.toLowerCase() || "";
-      const renterName = `${b.renter?.first_name || ""} ${b.renter?.last_name || ""}`.toLowerCase();
-      const ownerName = `${b.owner?.first_name || ""} ${b.owner?.last_name || ""}`.toLowerCase();
-      return code.includes(q) || itemTitle.includes(q) || renterName.includes(q) || ownerName.includes(q);
+      const code = b.id;
+      const rhCode = `RH-${b.id}`;
+      const itemTitle = b.product?.title || "";
+      const renterName = `${b.renter?.first_name || ""} ${b.renter?.last_name || ""}`.trim();
+      const ownerName = `${b.owner?.first_name || ""} ${b.owner?.last_name || ""}`.trim();
+      return matchesPrefix(searchQuery, itemTitle, code, rhCode, renterName, ownerName);
     }
 
     return true;

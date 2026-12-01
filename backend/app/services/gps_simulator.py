@@ -133,17 +133,23 @@ async def _tick_all_active_sessions() -> None:
 
     async with AsyncSessionLocal() as db:
         try:
+            # 1. Advance database-driven GPS simulation engine for all active simulated devices
+            try:
+                from app.modules.gps_tracking.services.gps_simulator import gps_simulator
+                await gps_simulator.tick_all_simulated_devices(db)
+            except Exception as sim_exc:
+                logger.warning("gps_tracking_module_simulation_tick_error", error=str(sim_exc))
+
+            # 2. Advance legacy sessions if any remain
             stmt = select(GpsTrackingSession).where(GpsTrackingSession.status == "active")
             sessions = (await db.scalars(stmt)).all()
-            if not sessions:
-                return
-
-            for session in sessions:
-                booking = await db.get(Booking, session.booking_id)
-                if not booking or booking.status.lower() in ("completed", "cancelled", "rejected", "declined"):
-                    await complete_session_for_booking(db, session.booking_id)
-                    continue
-                await step_session_once(db, session)
+            if sessions:
+                for session in sessions:
+                    booking = await db.get(Booking, session.booking_id)
+                    if not booking or booking.status.lower() in ("completed", "cancelled", "rejected", "declined"):
+                        await complete_session_for_booking(db, session.booking_id)
+                        continue
+                    await step_session_once(db, session)
 
             await db.commit()
         except Exception as exc:  # noqa: BLE001

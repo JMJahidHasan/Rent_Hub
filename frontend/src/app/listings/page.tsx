@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import AppShell from "@/components/layout/AppShell";
 import { useAuthStore } from "@/features/auth/authStore";
 import {
@@ -30,14 +31,50 @@ import {
   Satellite,
 } from "lucide-react";
 import apiClient from "@/lib/axios";
+import { matchesPrefix } from "@/lib/search";
 
-export default function OwnerListingsPage() {
+function OwnerListingsContent() {
   const { user } = useAuthStore();
+  const searchParams = useSearchParams();
+  const urlSearch = searchParams?.get("search") || "";
+
   const [listings, setListings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(urlSearch);
   const [statusFilter, setStatusFilter] = useState("all");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Sync with searchParams in URL (e.g. from top header Search button)
+  useEffect(() => {
+    const s = searchParams?.get("search");
+    if (s !== null && s !== undefined) {
+      setSearchQuery(s);
+    }
+  }, [searchParams]);
+
+  // Sync with global header owner-search custom events for instant filter without page reload
+  useEffect(() => {
+    const handleOwnerSearch = (e: any) => {
+      if (typeof e.detail === "string") {
+        setSearchQuery(e.detail);
+      }
+    };
+    window.addEventListener("owner-search", handleOwnerSearch);
+    return () => window.removeEventListener("owner-search", handleOwnerSearch);
+  }, []);
+
+  const handleSearchChange = (val: string) => {
+    setSearchQuery(val);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (val.trim()) {
+        url.searchParams.set("search", val.trim());
+      } else {
+        url.searchParams.delete("search");
+      }
+      window.history.replaceState(null, "", url.toString());
+    }
+  };
 
   const handleToggleListingStatus = async (id: string, currentActive: boolean) => {
     const nextActive = !currentActive;
@@ -140,10 +177,8 @@ export default function OwnerListingsPage() {
 
   const filteredListings = listings.filter((item) => {
     const isLive = item.status === "PAUSED" ? false : (item.is_active ?? (item.status === "APPROVED" || item.status === "ACTIVE"));
-    const matchesSearch =
-      !searchQuery.trim() ||
-      item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (item.city && item.city.toLowerCase().includes(searchQuery.toLowerCase()));
+
+    const matchesSearch = matchesPrefix(searchQuery, item.title);
 
     const matchesStatus =
       statusFilter === "all" ||
@@ -264,30 +299,55 @@ export default function OwnerListingsPage() {
         {/* Listings Table & Filters */}
         <div className="bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden">
           <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="relative flex-1 w-full max-w-md">
+            <div className="relative flex-1 w-full max-w-lg">
               <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
-                placeholder="Search your listings by name or location..."
+                placeholder="Search listings by title, category, city, area, price..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200/80 rounded-xl text-xs outline-none focus:border-indigo-500 focus:bg-white transition-all"
+                onChange={(e) => handleSearchChange(e.target.value)}
+                className="w-full pl-10 pr-9 py-2.5 bg-slate-50 border border-slate-200/80 rounded-xl text-xs outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 transition-all font-medium"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => handleSearchChange("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 rounded-full hover:bg-slate-200/60 cursor-pointer transition-colors"
+                  title="Clear search"
+                >
+                  <X size={14} />
+                </button>
+              )}
             </div>
 
-            <div className="flex items-center gap-2 self-end sm:self-auto">
-              <span className="text-xs font-semibold text-slate-400">Status:</span>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500 cursor-pointer"
-              >
-                <option value="all">All Items</option>
-                <option value="pending">Pending Approval ⏳</option>
-                <option value="active">Active Only</option>
-                <option value="inactive">Inactive Only</option>
-                <option value="offers">Active Offers Only 🏷️</option>
-              </select>
+            <div className="flex items-center gap-3 self-end sm:self-auto flex-wrap">
+              {searchQuery && (
+                <span className="text-xs font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded-xl border border-indigo-100 flex items-center gap-1.5 shadow-2xs">
+                  <span>Showing {filteredListings.length} of {listings.length}</span>
+                  <button
+                    onClick={() => handleSearchChange("")}
+                    className="text-indigo-400 hover:text-indigo-700 ml-1 cursor-pointer"
+                    title="Reset search"
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              )}
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-slate-400">Status:</span>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500 cursor-pointer"
+                >
+                  <option value="all">All Items ({listings.length})</option>
+                  <option value="pending">Pending Approval ⏳</option>
+                  <option value="active">Active Only</option>
+                  <option value="inactive">Inactive Only</option>
+                  <option value="offers">Active Offers Only 🏷️</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -308,7 +368,28 @@ export default function OwnerListingsPage() {
                 {filteredListings.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="text-center py-12 text-slate-400">
-                      No listings found. Click "+ Add New Listing" to publish your first item!
+                      {searchQuery ? (
+                        <div className="py-8 px-4 text-center max-w-md mx-auto">
+                          <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center mx-auto text-indigo-600 mb-3 shadow-xs">
+                            <Search size={22} />
+                          </div>
+                          <h4 className="text-sm font-black text-slate-900">
+                            No listings found matching "{searchQuery}"
+                          </h4>
+                          <p className="text-xs text-slate-500 mt-1">
+                            Try checking for typos or searching by area, city, brand or category name.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => handleSearchChange("")}
+                            className="mt-4 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition-all cursor-pointer"
+                          >
+                            Clear Search & Show All {listings.length} Listings
+                          </button>
+                        </div>
+                      ) : (
+                        "No listings found. Click \"+ Add New Listing\" to publish your first item!"
+                      )}
                     </td>
                   </tr>
                 ) : (
@@ -640,5 +721,22 @@ export default function OwnerListingsPage() {
         )}
       </div>
     </AppShell>
+  );
+}
+
+export default function OwnerListingsPage() {
+  return (
+    <Suspense
+      fallback={
+        <AppShell>
+          <div className="p-12 text-center text-slate-500 font-sans min-h-screen bg-[#F8FAFC]">
+            <div className="w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+            Loading listings...
+          </div>
+        </AppShell>
+      }
+    >
+      <OwnerListingsContent />
+    </Suspense>
   );
 }

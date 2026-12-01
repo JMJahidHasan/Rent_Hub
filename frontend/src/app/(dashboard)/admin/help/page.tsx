@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { matchesPrefix } from "@/lib/search";
 import {
   HelpCircle,
   Search,
@@ -256,10 +257,11 @@ export default function AdminHelpPage() {
   // Filtering
   const filteredSops = sopLibrary.filter((sop) => {
     const matchesCategory = selectedCategory === "all" || sop.category === selectedCategory;
-    const matchesSearch =
-      sop.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      sop.summary.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      sop.steps.some((s) => s.title.toLowerCase().includes(searchQuery.toLowerCase()) || s.description.toLowerCase().includes(searchQuery.toLowerCase()));
+    const matchesSearch = matchesPrefix(
+      searchQuery,
+      sop.title,
+      ...sop.steps.map((s) => s.title)
+    );
     return matchesCategory && matchesSearch;
   });
 

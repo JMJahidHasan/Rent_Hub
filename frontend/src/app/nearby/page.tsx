@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
+import { matchesPrefix } from "@/lib/search";
 import {
   MapPin,
   Navigation,
@@ -257,15 +258,9 @@ export default function ExploreNearbyPage() {
       });
     }
 
-    // Filter by Search Query
+    // Filter by Search Query (prefix match)
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter(
-        (item) =>
-          item.title?.toLowerCase().includes(q) ||
-          item.location?.toLowerCase().includes(q) ||
-          item.area?.toLowerCase().includes(q)
-      );
+      result = result.filter((item) => matchesPrefix(searchQuery, item.title));
     }
 
     // Sorting

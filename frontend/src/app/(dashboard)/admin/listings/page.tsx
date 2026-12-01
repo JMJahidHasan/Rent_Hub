@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
+import { matchesPrefix } from "@/lib/search";
 import {
   AlertCircle,
   Trash2,
@@ -247,20 +248,14 @@ export default function AdminListingsPage() {
   const filteredProducts = useMemo(() => {
     return products
       .filter((p) => {
-        // Search by Item Name
-        if (searchItemName.trim()) {
-          const q = searchItemName.toLowerCase();
-          const matchTitle = p.title?.toLowerCase().includes(q);
-          const matchDesc = p.description?.toLowerCase().includes(q);
-          if (!matchTitle && !matchDesc) return false;
+        // Search by Item Name (prefix match)
+        if (searchItemName.trim() && !matchesPrefix(searchItemName, p.title)) {
+          return false;
         }
 
-        // Search by Owner Name or Email
-        if (searchOwnerName.trim()) {
-          const q = searchOwnerName.toLowerCase();
-          const matchOwnerName = p.owner_name?.toLowerCase().includes(q);
-          const matchOwnerEmail = p.owner_email?.toLowerCase().includes(q);
-          if (!matchOwnerName && !matchOwnerEmail) return false;
+        // Search by Owner Name or Email (prefix match)
+        if (searchOwnerName.trim() && !matchesPrefix(searchOwnerName, p.owner_name, p.owner_email)) {
+          return false;
         }
 
         // Category Filter

@@ -179,9 +179,9 @@ async def get_reviews_list(
         # For public product or owner reviews, default to published only
         clauses.append(Review.status == "published")
 
-    # 4. Search query
+    # 4. Search query (prefix matching)
     if search and search.strip():
-        term = f"%{search.strip()}%"
+        term = f"{search.strip()}%"
         clauses.append(
             or_(
                 Review.comment.ilike(term),

@@ -12,6 +12,7 @@ import {
   SortingState,
 } from "@tanstack/react-table";
 import { ChevronDown, ChevronUp, Search, ChevronLeft, ChevronRight } from "lucide-react";
+import { matchesPrefix } from "@/lib/search";
 
 interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[];
@@ -35,6 +36,11 @@ export function DataTable<TData, TValue>({
     getPaginationRowModel: getPaginationRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
+    globalFilterFn: (row, columnId, filterValue) => {
+      const q = String(filterValue || "").trim();
+      if (!q) return true;
+      return matchesPrefix(q, String(row.getValue(columnId) ?? ""));
+    },
     onSortingChange: setSorting,
     onGlobalFilterChange: setGlobalFilter,
     state: {

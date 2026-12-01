@@ -250,7 +250,7 @@ async def list_lister_applications_admin(
         stmt = stmt.where(ListerApplication.status == status_filter.upper())
 
     if search and search.strip():
-        term = f"%{search.strip()}%"
+        term = f"{search.strip()}%"
         stmt = stmt.where(
             or_(
                 ListerApplication.full_name.ilike(term),

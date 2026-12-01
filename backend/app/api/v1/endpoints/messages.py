@@ -184,12 +184,12 @@ async def get_admin_conversations(
         if search_str and search_str.strip():
             term = search_str.strip().lower()
             match = (
-                term in renter_name.lower() or
-                term in owner_name.lower() or
-                term in product_title.lower() or
-                term in booking_code.lower() or
-                term in meta["topic"].lower() or
-                any(term in m.content.lower() for m in messages)
+                renter_name.lower().startswith(term) or
+                owner_name.lower().startswith(term) or
+                product_title.lower().startswith(term) or
+                booking_code.lower().startswith(term) or
+                meta["topic"].lower().startswith(term) or
+                any(m.content.lower().startswith(term) for m in messages)
             )
             if not match:
                 continue

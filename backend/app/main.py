@@ -176,7 +176,9 @@ def create_application() -> FastAPI:
     _app.include_router(identity_verification.router, prefix=f"{API_V1_PREFIX}/identity-verification")
     # Identity Verification — admin management
     _app.include_router(admin_identity_verification.router, prefix=f"{API_V1_PREFIX}/admin/identity-verifications")
-    # GPS Tracking & Simulation
+    # GPS Tracking & Simulation (Database-driven & Hardware Ready)
+    from app.modules.gps_tracking.routes import tracking_router
+    _app.include_router(tracking_router, prefix=f"{API_V1_PREFIX}/tracking", tags=["tracking"])
     _app.include_router(gps.router, prefix=f"{API_V1_PREFIX}/gps", tags=["gps"])
 
     return _app

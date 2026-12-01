@@ -269,7 +269,7 @@ async def get_admin_cities(
         clauses.append(City.is_active == False)
 
     if search and search.strip():
-        term = f"%{search.strip()}%"
+        term = f"{search.strip()}%"
         clauses.append(or_(City.name.ilike(term), City.slug.ilike(term)))
 
     if clauses:
