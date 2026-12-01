@@ -20,7 +20,6 @@ import TrackingSummary from "@/features/tracking/components/TrackingSummary";
 import TrackingMap from "@/features/tracking/components/TrackingMap";
 import TrackingItemDetails from "@/features/tracking/components/TrackingItemDetails";
 import MovementTimeline from "@/features/tracking/components/MovementTimeline";
-import SimulationControls from "@/features/tracking/components/SimulationControls";
 import HistoryModal from "@/features/tracking/components/HistoryModal";
 
 function mapBackendSessionToItem(s: any): TrackingSessionItem {
@@ -146,8 +145,6 @@ function OwnerGpsTrackingContent() {
 
   const [viewMode, setViewMode] = useState<"live" | "history" | "geofence">("live");
   const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
-  const [speedMultiplier, setSpeedMultiplier] = useState<0.5 | 1 | 2 | 5 | 10>(1);
-  const [movementMode, setMovementMode] = useState<"realistic" | "fast_demo">("realistic");
   const [customTrailScrub, setCustomTrailScrub] = useState<LatLng[] | undefined>(undefined);
 
   // 1. Initial Load of Database-Backed Tracking Sessions
@@ -324,14 +321,6 @@ function OwnerGpsTrackingContent() {
     }
   };
 
-  const handleStep = async () => {
-    try {
-      await apiClient.post("/tracking/simulation/tick");
-    } catch (err) {
-      console.warn("Error triggering step tick:", err);
-    }
-  };
-
   const handleReset = async () => {
     if (!activeSession?.device_code) return;
     setCustomTrailScrub(undefined);
@@ -367,36 +356,6 @@ function OwnerGpsTrackingContent() {
       }
     } catch (err) {
       console.warn("Error resetting simulation:", err);
-    }
-  };
-
-  const handleSetSpeed = async (spd: 0.5 | 1 | 2 | 5 | 10) => {
-    setSpeedMultiplier(spd);
-    if (!activeSession?.device_code) return;
-    try {
-      await apiClient.post(`/tracking/simulation/devices/${activeSession.device_code}/control`, {
-        action: "set_speed",
-        speed_multiplier: spd,
-      });
-    } catch (err) {
-      console.warn("Error setting speed:", err);
-    }
-  };
-
-  const handleSetMovementMode = (mode: "realistic" | "fast_demo") => {
-    setMovementMode(mode);
-  };
-
-  const handleSetScenario = async (scenarioId: string) => {
-    setCustomTrailScrub(undefined);
-    if (!activeSession?.device_code) return;
-    try {
-      await apiClient.post(`/tracking/simulation/devices/${activeSession.device_code}/control`, {
-        action: "set_scenario",
-        scenario_id: scenarioId,
-      });
-    } catch (err) {
-      console.warn("Error switching scenario:", err);
     }
   };
 
@@ -540,22 +499,6 @@ function OwnerGpsTrackingContent() {
               category={activeSession.category}
               isMoving={activeSession.movement_status === "MOVING"}
               onSelectLocation={() => {}}
-            />
-
-            {/* Simulation Controls & Fleet Selector */}
-            <SimulationControls
-              activeSession={activeSession}
-              allSessions={fleet}
-              isRunning={isRunning}
-              speedMultiplier={speedMultiplier}
-              movementMode={movementMode}
-              onSelectSession={handleSelectSession}
-              onTogglePlay={handleTogglePlay}
-              onStep={handleStep}
-              onReset={handleReset}
-              onSetSpeed={handleSetSpeed}
-              onSetScenario={handleSetScenario}
-              onSetMovementMode={handleSetMovementMode}
             />
           </div>
 
